@@ -6,11 +6,14 @@
 #   tier: big_tech | enterprise_infra | scaleup
 #   ats: greenhouse | lever | ashby | workday | smartrecruiters | recruitee | workable | deel
 #        | scraper (board = scraper_id) | amazon | dynatrace | proxmox | sidero
+#        | rss | personio
 #   board: ATS board identifier (workday also needs site, sub_domain, optional search_text)
 #   entity_in_home_country: company has a legal entity in YOUR country (+score)
 #   eor_supported: company hires via Employer of Record (+score)
 #   allowed_countries: optional extra countries accepted for this company only
 #   amazon only: queries (search terms, worldwide) and country_queries (terms, home country only)
+#   rss: url (feed URL), optional location, description_namespaces
+#   personio: board (subdomain, full host or URL), optional language, skip_sections
 
 companies:
   - id: gitlab

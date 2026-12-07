@@ -143,13 +143,31 @@ Feed-based ATS types and the target fields they need:
 | `ats` | Fields |
 |---|---|
 | `teamtailor` | `board` (the `<board>.teamtailor.com` subdomain) or `url` (the `/jobs.rss` feed on a custom domain) |
-| `rss` | `url` (any RSS 2.0 job feed), optional `location` used when items carry none |
+| `rss` | `url` (any RSS 2.0 job feed), optional `location` fallback and `description_namespaces` (exact namespace URIs) |
 | `successfactors` | `url` (career site root that serves `/search/`), optional `search_text` |
 | `eightfold` | `url` (career site host), `board` (tenant domain), `search_text` (location), optional `careers_url` |
 | `oracle_orc` | `url` (REST host), `board` (site number, e.g. `CX_1`), `site_url` (candidate site), optional `search_text` |
 | `jibe` | `url` (career site host), optional `search_text` (location) |
-| `personio` | `board` (the `<board>.jobs.personio.de` subdomain) |
+| `personio` | `board` (subdomain, full host or URL), optional `language`, `skip_sections` (string/list, case-insensitive prefix match) |
 | `talentadore` | `board` (feed key from the career page widget) |
+
+Notes:
+- `description_namespaces` values are exact namespace URIs, not prefixes. Namespaced descriptions that are not listed are ignored with a one-time warning. A feed that only has a namespaced description needs explicit configuration.
+- Personio `language` must be a language the company publishes; otherwise descriptions can be empty. A one-time warning is printed when every parsed job has no descriptions.
+
+Example feed targets (documentation only; replace the hosts):
+```yaml
+- id: example-rss
+  ats: rss
+  url: https://example.com/careers/feed.xml
+  location: Germany
+  # description_namespaces: ["https://example.com/rss/ns#"]
+- id: example-personio
+  ats: personio
+  board: example.jobs.personio.com
+  language: en
+  skip_sections: ["About Example"]
+```
 
 Non-ATS career sites need an HTML scraper plugin: see [ARCHITECTURE.md](ARCHITECTURE.md#adding-a-custom-html-scraper-plugin-non-ats-sites).
 

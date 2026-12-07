@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workzag-jobs>
+  <position>
+    <id>2870834</id>
+    <office>Amsterdam</office>
+    <additionalOffices><office>Berlin</office></additionalOffices>
+    <department>Product</department>
+    <seniority>experienced</seniority>
+    <schedule>full-time</schedule>
+    <name>Software Lifecycle Manager</name>
+    <jobDescriptions>
+      <jobDescription>
+        <name>About Example</name>
+        <value><![CDATA[<p>We make long-lasting phones.</p>]]></value>
+      </jobDescription>
+      <jobDescription>
+        <name>About your role</name>
+        <value><![CDATA[<p>Plan <b>Android</b> and Linux OS releases.</p>]]></value>
+      </jobDescription>
+      <jobDescription>
+        <name>Role Requirements: What you need to succeed</name>
+        <value><![CDATA[<p>Linux and Python.</p>]]></value>
+      </jobDescription>
+    </jobDescriptions>
+    <employmentType>permanent</employmentType>
+    <keywords>release management,upstream</keywords>
+    <createdAt>2026-11-02T09:41:41+00:00</createdAt>
+  </position>
+  <position>
+    <id>2870835</id>
+    <office>Remote China</office>
+    <name>Support Engineer</name>
+    <createdAt>2026-11-03T10:00:00+00:00</createdAt>
+  </position>
+  <position>
+    <id></id>
+    <name>Missing id</name>
+    <createdAt>2026-11-04T10:00:00+00:00</createdAt>
+  </position>
+  <position>
+    <id>2870836</id>
+    <name></name>
+    <createdAt>2026-11-05T10:00:00+00:00</createdAt>
+  </position>
+</workzag-jobs>

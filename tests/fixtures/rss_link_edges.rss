@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Careers</title>
+    <item>
+      <title>Software Engineer</title>
+      <guid>linkless-1</guid>
+      <description>No link.</description>
+    </item>
+    <item>
+      <title>Software Engineer</title>
+      <guid>linkless-2</guid>
+      <description>No link either.</description>
+    </item>
+    <item>
+      <title>Software Engineer</title>
+      <link>https://example.com/jobs/1</link>
+      <description>First linked job.</description>
+    </item>
+    <item>
+      <title>Software Engineer</title>
+      <link>https://example.com/jobs/2</link>
+      <description>Second linked job.</description>
+    </item>
+  </channel>
+</rss>
