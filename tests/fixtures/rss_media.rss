@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>Careers</title>
+    <item>
+      <title>Linux Platform Engineer</title>
+      <link>https://example.com/jobs/linux-platform-engineer</link>
+      <guid>linux-platform-engineer</guid>
+      <description>Work on the Linux platform.</description>
+      <media:description>Photo of a cat</media:description>
+    </item>
+  </channel>
+</rss>

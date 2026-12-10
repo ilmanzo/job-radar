@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:laura="https://example.com/#" xmlns:ta="https://ats.example.com/metadata">
+  <channel>
+    <title>Open positions</title>
+    <item>
+      <title>Test Manager</title>
+      <link>https://example.com/jobs/1</link>
+      <guid>1</guid>
+      <description>Application period starts soon</description>
+      <laura:description><![CDATA[<p>Lead product integration and testing.</p>]]></laura:description>
+      <laura:location><![CDATA[Berlin, Munich]]></laura:location>
+      <laura:startdate><![CDATA[2026-11-04 14:00:00]]></laura:startdate>
+      <employment_type>Permanent</employment_type>
+      <department>Engineering</department>
+      <department>Engineering</department>
+      <ta:department>Ignored</ta:department>
+    </item>
+  </channel>
+</rss>

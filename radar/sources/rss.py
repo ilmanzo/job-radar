@@ -1,6 +1,8 @@
 """Generic RSS 2.0 job feed source (job portals, smaller ATSs and WordPress careers feeds that publish RSS).
 
-Target fields: url (feed URL), location (optional default for feeds without locations).
+Target fields: url (feed URL), location (optional fallback for feeds without
+locations), description_namespaces (optional exact namespace URIs for extra
+description fields).
 """
 
 from typing import List
@@ -18,7 +20,7 @@ class RssSource(BaseSource):
         url = target.extra.get("url", "")
         if not url:
             raise FetchError(f"{target.id}: ats {self.ats_name} needs a url")
-        return url
+        return str(url).strip()
 
     def fetch(self, target: CompanyTarget) -> List[RawJob]:
         url = self.feed_url(target)

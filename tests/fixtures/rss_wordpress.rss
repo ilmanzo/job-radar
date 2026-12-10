@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>Careers</title>
+    <item>
+      <title>Technical Project Manager</title>
+      <link>https://example.com/jobs/tpm</link>
+      <guid>https://example.com/jobs/tpm</guid>
+      <description><![CDATA[<p>Short teaser.</p>]]></description>
+      <content:encoded><![CDATA[<p>Lead embedded Linux deliveries.</p>]]></content:encoded>
+      <pubDate>Mon, 09 Nov 2026 15:59:16 +0000</pubDate>
+    </item>
+  </channel>
+</rss>
