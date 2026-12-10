@@ -127,8 +127,9 @@ def candidate_slugs(slug: str, name: str = "") -> List[str]:
         if s and s not in slugs and len(s) >= 2:
             slugs.append(s)
 
-    clean_slug = slug.strip().lower()
+    clean_slug = re.sub(r"[^a-zA-Z0-9_-]+", "", slug.strip().lower())
     add(clean_slug)
+    add(re.sub(r"[^a-zA-Z0-9]+", "", clean_slug))
     add(clean_slug.replace("-", ""))
     add(clean_slug.replace("-", "_"))
 
@@ -148,10 +149,12 @@ def candidate_slugs(slug: str, name: str = "") -> List[str]:
 def _probe_greenhouse(slug: str) -> Optional[int]:
     try:
         data = http_get_json(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs", timeout=5)
-        jobs = data.get("jobs", [])
-        return len(jobs) if len(jobs) > 0 else None
+        if isinstance(data, dict):
+            jobs = data.get("jobs", [])
+            return len(jobs) if isinstance(jobs, list) and len(jobs) > 0 else None
     except FetchError:
-        return None
+        pass
+    return None
 
 
 def _probe_lever(slug: str) -> Optional[int]:
@@ -183,37 +186,46 @@ def _probe_ashby(slug: str) -> Optional[int]:
             },
             timeout=5,
         )
-        postings = ((data.get("data") or {}).get("jobBoard") or {}).get("jobPostings", [])
-        return len(postings) if len(postings) > 0 else None
+        if isinstance(data, dict):
+            postings = ((data.get("data") or {}).get("jobBoard") or {}).get("jobPostings", [])
+            return len(postings) if isinstance(postings, list) and len(postings) > 0 else None
     except FetchError:
-        return None
+        pass
+    return None
 
 
 def _probe_smartrecruiters(slug: str) -> Optional[int]:
     try:
         data = http_get_json(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings", timeout=5)
-        count = data.get("totalFound", 0) or len(data.get("content", []))
-        return count if count > 0 else None
+        if isinstance(data, dict):
+            content = data.get("content", [])
+            count = data.get("totalFound", 0) or (len(content) if isinstance(content, list) else 0)
+            return count if count > 0 else None
     except FetchError:
-        return None
+        pass
+    return None
 
 
 def _probe_workable(slug: str) -> Optional[int]:
     try:
         data = http_get_json(f"https://apply.workable.com/api/v1/widget/accounts/{slug}", timeout=5)
-        jobs = data.get("jobs", [])
-        return len(jobs) if len(jobs) > 0 else None
+        if isinstance(data, dict):
+            jobs = data.get("jobs", [])
+            return len(jobs) if isinstance(jobs, list) and len(jobs) > 0 else None
     except FetchError:
-        return None
+        pass
+    return None
 
 
 def _probe_recruitee(slug: str) -> Optional[int]:
     try:
         data = http_get_json(f"https://{slug}.recruitee.com/api/offers/", timeout=5)
-        offers = data.get("offers", [])
-        return len(offers) if len(offers) > 0 else None
+        if isinstance(data, dict):
+            offers = data.get("offers", [])
+            return len(offers) if isinstance(offers, list) and len(offers) > 0 else None
     except FetchError:
-        return None
+        pass
+    return None
 
 
 ATS_PROBERS = [
