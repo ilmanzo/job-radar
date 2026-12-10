@@ -1,13 +1,11 @@
 """Unified modern CLI for Job Radar."""
 
 import argparse
-import os
 import sys
 
 from radar.config import (
     ConfigError,
     get_location_config,
-    load_all_intel,
     load_company_intel,
     load_profile,
     load_targets,
@@ -25,7 +23,14 @@ from radar.db import (
     update_job_status,
 )
 from radar.http import FetchError
-from radar.discovery import add_peer, list_peers, query_cncf
+from radar.discovery import (
+    add_peer,
+    list_peers,
+    probe_company_cli,
+    query_cncf,
+    query_himalayas,
+    run_discovery_digest,
+)
 from radar.models import PipelineContext
 from radar.pipeline.engine import PipelineEngine
 from radar.semantic import (
@@ -355,6 +360,35 @@ def _main():
     p_dcncf.add_argument("query", help="Keyword (e.g. ebpf, storage, runtime)")
     p_dcncf.add_argument("--limit", type=int, default=20, help="Max results")
     p_dcncf.set_defaults(func=lambda a: query_cncf(a.query, a.limit))
+
+    p_dhim = disc_sub.add_parser("himalayas", help="Search Himalayas for remote roles and discover employer ATS boards")
+    p_dhim.add_argument("query", help="Job keyword or role (e.g. kernel, ebpf, SRE, storage)")
+    p_dhim.add_argument("--limit", type=int, default=20, help="Max jobs to evaluate (default: 20)")
+    p_dhim.add_argument("--country", help="Filter by country (e.g. 'it', 'de', 'us')")
+    p_dhim.add_argument("--no-probe", action="store_true", help="Skip probing ATS platforms")
+    p_dhim.add_argument("--add", help="Company slug to add directly to targets.local.yaml")
+    p_dhim.set_defaults(func=lambda a: query_himalayas(a.query, limit=a.limit, country=a.country, probe=not a.no_probe, add_slug=a.add))
+
+    p_dprobe = disc_sub.add_parser("probe", help="Probe supported ATS engines for a company board")
+    p_dprobe.add_argument("company", help="Company slug or name to probe (e.g. bitwarden, collabora)")
+    p_dprobe.add_argument("--add", action="store_true", help="Add discovered company to targets.local.yaml")
+    p_dprobe.set_defaults(func=lambda a: probe_company_cli(a.company, add=a.add))
+
+    p_ddigest = disc_sub.add_parser("digest", help="Run periodic discovery scan across domain keywords and report new employer ATS boards")
+    p_ddigest.add_argument("--queries", help="Comma-separated query keywords (default: auto-extracted from profile)")
+    p_ddigest.add_argument("--limit", type=int, default=15, help="Max jobs to inspect per query (default: 15)")
+    p_ddigest.add_argument("--country", help="Filter by country (default: from candidate profile)")
+    p_ddigest.add_argument("--notify", action="store_true", help="Send digest notification to Telegram")
+    p_ddigest.add_argument("--obsidian", action="store_true", help="Write discovery digest note to Obsidian vault")
+    p_ddigest.add_argument("--force", action="store_true", help="Include previously alerted discoveries")
+    p_ddigest.set_defaults(func=lambda a: run_discovery_digest(
+        queries=[q.strip() for q in a.queries.split(",")] if a.queries else None,
+        limit=a.limit,
+        country=a.country,
+        notify=a.notify,
+        obsidian=a.obsidian,
+        force=a.force,
+    ))
 
     args = parser.parse_args()
     args.func(args)

@@ -1,0 +1,13 @@
+[Unit]
+Description=Job Radar Weekly Market Discovery Digest
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Adjust WorkingDirectory and ExecStart to your local path.
+# In systemd user units, %h expands to your home directory (e.g. /home/username).
+WorkingDirectory=%h/job-radar
+ExecStart=%h/job-radar/run_discovery_cron.sh
+StandardOutput=journal
+StandardError=journal

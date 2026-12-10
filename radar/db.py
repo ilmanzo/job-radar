@@ -80,6 +80,20 @@ def get_db(db_path: str = DB_PATH) -> sqlite3.Connection:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_company ON jobs(company_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_salary ON jobs(salary_norm_max DESC)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_embedding ON jobs(embedding_status)")
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS discovered_companies (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                ats TEXT NOT NULL,
+                board TEXT NOT NULL,
+                openings INTEGER DEFAULT 0,
+                sample_role TEXT DEFAULT '',
+                query TEXT DEFAULT '',
+                discovered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                digest_sent_at TIMESTAMP DEFAULT NULL
+            )
+        """)
     return conn
 
 
@@ -420,3 +434,63 @@ def requeue_embeddings(conn: sqlite3.Connection):
     """Mark every job for re-embedding (profile pillars changed). Stored bonus is replaced on save."""
     with conn:
         conn.execute("UPDATE jobs SET embedding_status = 'pending'")
+
+
+def record_discovery(
+    conn: sqlite3.Connection,
+    company_id: str,
+    name: str,
+    ats: str,
+    board: str,
+    openings: int = 0,
+    sample_role: str = "",
+    query: str = "",
+):
+    """Record or update a discovered company."""
+    with conn:
+        conn.execute(
+            """
+            INSERT INTO discovered_companies (id, name, ats, board, openings, sample_role, query)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                openings = excluded.openings,
+                sample_role = CASE WHEN excluded.sample_role != '' THEN excluded.sample_role ELSE discovered_companies.sample_role END,
+                query = CASE WHEN excluded.query != '' THEN excluded.query ELSE discovered_companies.query END
+            """,
+            (company_id, name, ats, board, openings, sample_role, query),
+        )
+
+
+def _select_discoveries(conn: sqlite3.Connection, where: str = "", params: tuple = ()) -> List[Dict[str, Any]]:
+    sql = (
+        "SELECT id, name, ats, board, openings, sample_role, query, discovered_at, digest_sent_at "
+        "FROM discovered_companies"
+    )
+    if where:
+        sql += f" WHERE {where}"
+    sql += " ORDER BY openings DESC, discovered_at DESC"
+    rows = conn.execute(sql, params).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_unalerted_discoveries(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
+    """Return companies discovered but not yet sent in a digest."""
+    return _select_discoveries(conn, "digest_sent_at IS NULL")
+
+
+def get_all_discoveries(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
+    """Return all discovered companies."""
+    return _select_discoveries(conn)
+
+
+def mark_discoveries_alerted(conn: sqlite3.Connection, company_ids: List[str]):
+    """Mark discovered companies as alerted in the digest."""
+    if not company_ids:
+        return
+    placeholders = ",".join("?" for _ in company_ids)
+    with conn:
+        conn.execute(
+            f"UPDATE discovered_companies SET digest_sent_at = CURRENT_TIMESTAMP WHERE id IN ({placeholders})",
+            company_ids,
+        )
+

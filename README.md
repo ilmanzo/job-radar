@@ -132,11 +132,15 @@ python3 radar.py sync --company cloudflare
 ```
 
 ### Discover Companies
-Browse the built-in peer catalog and the CNCF landscape; `add` appends to `data/targets.local.yaml` (or `$JOB_RADAR_TARGETS`):
+Browse the built-in peer catalog, search the CNCF landscape, or query remote platforms like Himalayas to auto-detect employer ATS boards; `add` appends to `data/targets.local.yaml` (or `$JOB_RADAR_TARGETS`):
 ```bash
 python3 radar.py discover list
 python3 radar.py discover cncf "runtime"
 python3 radar.py discover add sysdig
+python3 radar.py discover himalayas "linux kernel"      # search Himalayas & probe ATS boards
+python3 radar.py discover himalayas "rust" --add bitwarden
+python3 radar.py discover probe collabora             # probe Greenhouse, Lever, Ashby, Workable, etc.
+python3 radar.py discover digest --notify --obsidian   # periodic scan across profile domain keywords
 ```
 Feed-based ATS types and the target fields they need:
 
@@ -246,6 +250,15 @@ To run Job Radar automatically in the background on Linux:
    systemctl --user list-timers job-radar.timer
    journalctl --user -u job-radar.service -n 50
    ```
+
+To schedule the **Weekly Market Discovery Digest** (runs Mondays at 09:00 AM):
+```bash
+cp systemd/job-radar-discovery.timer ~/.config/systemd/user/
+cp systemd/job-radar-discovery.service.example ~/.config/systemd/user/job-radar-discovery.service
+# Edit ~/.config/systemd/user/job-radar-discovery.service paths
+systemctl --user daemon-reload
+systemctl --user enable --now job-radar-discovery.timer
+```
 
 ---
 
