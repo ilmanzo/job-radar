@@ -71,7 +71,7 @@ class TestSourceContract(unittest.TestCase):
         return CompanyTarget(id="acme", name="Acme", **kw)
 
     def test_every_json_source_raises_on_http_error(self):
-        for ats in ("greenhouse", "lever", "ashby", "recruitee", "smartrecruiters", "workable", "workday", "deel"):
+        for ats in ("greenhouse", "lever", "ashby", "recruitee", "smartrecruiters", "workable", "workday", "deel", "playrix"):
             with patch(URLOPEN, side_effect=http_error(500)), self.assertRaises(FetchError, msg=ats):
                 get_source(ats).fetch(self.target(ats=ats))
 
@@ -184,6 +184,36 @@ class TestSourceContract(unittest.TestCase):
     def test_scraper_page_failure_raises(self):
         with patch(URLOPEN, side_effect=http_error(503)), self.assertRaises(FetchError):
             get_source("pagopa").fetch(self.target(ats="pagopa"))
+
+    def test_playrix_source_parsing(self):
+        sample = {
+            "items": [
+                {
+                    "id": 12345,
+                    "code": "lead-c-engineer",
+                    "name": "Lead C++ Engineer",
+                    "workFormat": "<p>Remote in Europe</p>",
+                    "ourStack": "<ul><li>C++, Linux</li></ul>",
+                    "dateUpdate": "2026-11-09 17:32:13",
+                    "isHidden": False,
+                },
+                {
+                    "id": 99999,
+                    "code": "hidden-role",
+                    "name": "Secret Role",
+                    "isHidden": True,
+                },
+            ]
+        }
+        with patch(URLOPEN, return_value=resp(sample)):
+            jobs = get_source("playrix").fetch(self.target(ats="playrix"))
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0].id, "playrix_12345")
+        self.assertEqual(jobs[0].title, "Lead C++ Engineer")
+        self.assertEqual(jobs[0].location, "Remote in Europe")
+        self.assertEqual(jobs[0].url, "https://playrix.com/en/job/open/lead-c-engineer")
+        self.assertIn("C++, Linux", jobs[0].content)
+        self.assertEqual(jobs[0].posted_date, "2026-11-09 17:32:13")
 
 
 if __name__ == "__main__":

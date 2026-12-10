@@ -1,4 +1,4 @@
-"""Custom career site source plugins for Amazon, Dynatrace, Proxmox, and Sidero."""
+"""Custom career site source plugins for Amazon, Dynatrace, Playrix, Proxmox, and Sidero."""
 
 import html
 import re
@@ -222,4 +222,56 @@ class ProxmoxSource(BaseSource):
             # shortcut: zero parsed postings is treated as a layout change, not "no openings"
             raise FetchError("Proxmox: no postings parsed; page layout changed?")
         return jobs
+
+
+class PlayrixSource(BaseSource):
+    ats_name = "playrix"
+
+    def fetch(self, target: CompanyTarget) -> List[RawJob]:
+        url = "https://playrix.com/api/v1/index.php?action=job/getList"
+        data = http_get_json(url, json_body={"action": "job/getList", "options": {"lang": "en"}})
+        items = data.get("items")
+        if items is None:
+            raise FetchError("Playrix: missing items in API response")
+
+        jobs = []
+        for item in items:
+            if item.get("isHidden"):
+                continue
+            jid = str(item.get("id", "")).strip()
+            code = (item.get("code") or jid).strip()
+            title = (item.get("name") or "").strip()
+            if not title or not jid:
+                continue
+
+            work_format = item.get("workFormat") or ""
+            loc = re.sub(r"<[^>]+>", " ", work_format).strip()
+            loc = " ".join(loc.split()) or "Remote / Office"
+
+            parts = [
+                item.get("previewText"),
+                item.get("responsibilities"),
+                item.get("requirements"),
+                item.get("ourStack"),
+                item.get("roleAbout"),
+                item.get("preferred"),
+                item.get("weOffer"),
+            ]
+            content_html = "\n".join(p for p in parts if p)
+            content_clean = re.sub(r"<[^>]+>", " ", content_html)
+            clean_content = " ".join(content_clean.split())
+
+            jobs.append(
+                RawJob(
+                    id=f"playrix_{jid}",
+                    company_id=target.id,
+                    title=title,
+                    location=loc,
+                    url=f"https://playrix.com/en/job/open/{code}",
+                    content=clean_content,
+                    posted_date=parse_job_date(item.get("dateUpdate")),
+                )
+            )
+        return jobs
+
 
