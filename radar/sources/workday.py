@@ -1,11 +1,31 @@
 """Workday ATS source plugin."""
 
+import datetime
+import re
 import ssl
-from typing import List
+from typing import List, Optional
 
 from radar.http import http_get_json
 from radar.models import CompanyTarget, RawJob
-from radar.sources.base import BaseSource
+from radar.sources.base import BaseSource, parse_job_date
+
+_POSTED_RE = re.compile(r"\bposted\s+(today|yesterday|(\d+)\+?\s+days?\s+ago)\b", re.IGNORECASE)
+
+
+def parse_posted(text: Optional[str], now: Optional[datetime.datetime] = None) -> Optional[str]:
+    """Parse Workday's ``postedOn`` label ("Posted Today", "Posted 5 Days Ago") or an ISO date."""
+    if not text:
+        return None
+    iso = parse_job_date(text)
+    if iso:
+        return iso
+    match = _POSTED_RE.search(str(text))
+    if not match:
+        return None
+    days = {"today": 0, "yesterday": 1}.get(match.group(1).lower())
+    if days is None:
+        days = int(match.group(2))
+    return ((now or datetime.datetime.now()) - datetime.timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
 
 
 class WorkdaySource(BaseSource):
@@ -79,6 +99,7 @@ class WorkdaySource(BaseSource):
                             location=full_loc,
                             url=f"https://{tenant}.{sub_domain}.{base_host}/en-US/{site}{ext_path}",
                             content="",
+                            posted_date=parse_posted(item.get("postedOn")),
                         )
                 offset += limit
                 total = max(total, data.get("total", 0))  # Workday may report total on the first page only
