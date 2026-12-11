@@ -4,6 +4,7 @@ import html
 import json
 import sys
 from typing import Any, Dict, List, Optional, Tuple
+import urllib.error
 import urllib.request
 
 from radar.config import get_telegram_config
@@ -43,6 +44,23 @@ def send_telegram_message(text: str, token: Optional[str] = None, chat_id: Optio
         with urllib.request.urlopen(req, timeout=15) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             return data.get("ok", False)
+    except urllib.error.HTTPError as e:
+        # Telegram puts the useful reason in the JSON body (e.g. "chat not found",
+        # "not enough rights to send text messages to the chat").
+        description = ""
+        try:
+            body = e.read().decode("utf-8", errors="replace")
+            try:
+                description = str(json.loads(body).get("description") or "")
+            except ValueError:
+                description = body.strip()
+        except Exception:
+            pass
+        detail = f"HTTP {e.code}"
+        if description:
+            detail += f": {description}"
+        print(f"[-] Error sending Telegram message: {detail}", file=sys.stderr)
+        return False
     except Exception as e:
         print(f"[-] Error sending Telegram message: {e}", file=sys.stderr)
         return False
