@@ -188,7 +188,12 @@ python3 radar.py top --by-salary
 python3 radar.py top --by-salary --min-salary=120000
 ```
 
-Interactive review with tailored CV pitch bullets:
+List the jobs Telegram has not sent yet (the alert backlog; `stats` shows the count):
+```bash
+python3 radar.py top --unnotified
+```
+
+Interactive review with tailored CV pitch bullets (also accepts `--unnotified`):
 ```bash
 python3 radar.py review --limit=10
 ```
