@@ -2,6 +2,7 @@
 
 import html
 import json
+import re
 import sys
 from typing import Any, Dict, List, Optional, Tuple
 import urllib.error
@@ -66,47 +67,74 @@ def send_telegram_message(text: str, token: Optional[str] = None, chat_id: Optio
         return False
 
 
+MAX_MESSAGE_VISIBLE_CHARS = 3900
+_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _visible_length(text: str) -> int:
+    """Approximate Telegram's message length count after HTML entity parsing."""
+    return len(html.unescape(_TAG_RE.sub("", text)))
+
+
+def _format_job_block(j: Job) -> str:
+    comp = html.escape(j.company_id.capitalize())
+    title = html.escape(j.title)
+    loc = html.escape(j.location)
+    url = html.escape(j.url, quote=True)
+    sal = html.escape(j.salary.display or "")
+    lines = [
+        f"⚡ <b>[{j.score} pts | {j.profile.match_pct}% match] {comp}</b>",
+        f'  <a href="{url}">{title}</a>',
+    ]
+    meta_line = f"  📍 {loc}"
+    if sal and sal != "None":
+        meta_line += f" | 💰 <b>{sal}</b>"
+    lines.append(meta_line)
+    return "\n".join(lines)
+
+
 def format_jobs_html(jobs: List[Job], header: Optional[str] = None) -> str:
-    """Format job list into clean Telegram HTML message."""
+    """Format job list into clean Telegram HTML message (one message, no splitting)."""
     count = len(jobs)
-    lines = []
     if header:
-        lines.append(f"<b>{html.escape(header)}</b>\n")
+        header_text = f"<b>{html.escape(header)}</b>"
     else:
-        lines.append(f"🎯 <b>Job Radar: {count} New Top Matches</b>\n")
+        header_text = f"🎯 <b>Job Radar: {count} New Top Matches</b>"
 
-    for j in jobs:
-        comp = html.escape(j.company_id.capitalize())
-        title = html.escape(j.title)
-        loc = html.escape(j.location)
-        url = html.escape(j.url, quote=True)
-        score = j.score
-        match_pct = j.profile.match_pct
-        sal = html.escape(j.salary.display or "")
-        skills = html.escape(", ".join(j.profile.matched_skills))
-
-        lines.append(f"⚡ <b>[{score} pts | {match_pct}% match] {comp}</b>")
-        lines.append(f'  <a href="{url}">{title}</a>')
-        meta_line = f"  📍 {loc}"
-        if sal and sal != "None":
-            meta_line += f" | 💰 <b>{sal}</b>"
-        lines.append(meta_line)
-        if skills:
-            lines.append(f"  🛠️ <code>{skills}</code>")
-        lines.append("")
-
-    return "\n".join(lines).strip()
+    parts = [header_text, *(_format_job_block(j) for j in jobs)]
+    return "\n\n".join(parts).strip()
 
 
-CHUNK_SIZE = 8  # shortcut: sized by job count, not the 4096-char Telegram limit; split by length if titles get huge
+def split_messages(jobs: List[Job]) -> List[List[Job]]:
+    """Split ranked jobs into messages that fit Telegram's visible-text limit.
+
+    Keeps the daily list in one message until the limit is reached. A single job
+    longer than the limit becomes a message of its own rather than being dropped.
+    """
+    chunks: List[List[Job]] = []
+    current: List[Job] = []
+    used = 0  # visible characters of the blocks in `current`, without header and separators
+    for job in jobs:
+        size = _visible_length(_format_job_block(job))
+        header = _visible_length(f"🎯 <b>Job Radar: {len(current) + 1} New Top Matches</b>")
+        if current and header + used + size + 2 * (len(current) + 1) > MAX_MESSAGE_VISIBLE_CHARS:
+            chunks.append(current)
+            current, used = [], 0
+        current.append(job)
+        used += size
+    if current:
+        chunks.append(current)
+    return chunks
 
 
 def send_jobs(jobs: List[Job], token: Optional[str] = None, chat_id: Optional[int] = None) -> List[Job]:
-    """Send jobs best-score-first in chunks; return the jobs whose chunk was delivered."""
+    """Send jobs best-score-first, split only by Telegram's length limit.
+
+    Returns the jobs whose message was delivered.
+    """
     ranked = sorted(jobs, key=lambda j: j.score, reverse=True)
     sent: List[Job] = []
-    for i in range(0, len(ranked), CHUNK_SIZE):
-        chunk = ranked[i:i + CHUNK_SIZE]
+    for chunk in split_messages(ranked):
         if not send_telegram_message(format_jobs_html(chunk), token=token, chat_id=chat_id):
             break
         sent.extend(chunk)
