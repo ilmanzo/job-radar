@@ -134,6 +134,7 @@ def cmd_top(args):
         home_only=args.home_only,
         by_salary=args.by_salary,
         by_profile=args.by_profile,
+        unnotified=args.unnotified,
         has_salary=args.has_salary,
         min_salary=args.min_salary,
         min_match=args.min_match,
@@ -145,6 +146,8 @@ def cmd_top(args):
         print("No matching jobs found.")
         return
 
+    if args.unnotified:
+        print("Unnotified jobs (Telegram backlog):")
     print(f"\n{'SCORE':<5} | {'MATCH':<5} | {'COMPANY':<14} | {'TITLE':<38} | {'LOCATION':<24} | {'SALARY'}")
     print("-" * 115)
     for j in jobs:
@@ -160,12 +163,16 @@ def cmd_review(args):
     jobs = get_active_jobs(
         conn,
         min_score=args.min_score,
+        unnotified=args.unnotified,
         limit=args.limit,
     )
 
     if not jobs:
         print("No jobs found for review.")
         return
+
+    if args.unnotified:
+        print("Unnotified jobs (Telegram backlog):")
 
     for j in jobs:
         comp = j["company_id"].capitalize()
@@ -231,11 +238,13 @@ def cmd_stats(args):
     total_home = conn.execute("SELECT count(*) FROM jobs WHERE active = 1 AND is_home_direct = 1").fetchone()[0]
     total_sal = conn.execute("SELECT count(*) FROM jobs WHERE active = 1 AND salary_norm_max > 0").fetchone()[0]
     high_match = conn.execute("SELECT count(*) FROM jobs WHERE active = 1 AND profile_match_pct >= 75").fetchone()[0]
+    unnotified = conn.execute("SELECT count(*) FROM jobs WHERE active = 1 AND notified_at IS NULL").fetchone()[0]
 
     print(f"Active tracked jobs in DB: {total_active}")
     print(f"Jobs with direct {country_name} location: {total_home}")
     print(f"Jobs with salary disclosed: {total_sal}")
     print(f"Jobs with >=75% profile match: {high_match}")
+    print(f"Not yet notified: {unnotified}")
 
     print("\nAvailable Source Plugins:")
     for s in list_sources():
@@ -305,6 +314,7 @@ def _main():
     p_top.add_argument("--home-only", dest="home_only", action="store_true", help="Only show direct home-country locations")
     p_top.add_argument("--by-salary", action="store_true", help="Sort highest paying jobs first")
     p_top.add_argument("--by-profile", action="store_true", help="Sort highest profile match first")
+    p_top.add_argument("--unnotified", "--new", dest="unnotified", action="store_true", help="Only jobs not yet sent to Telegram")
     p_top.add_argument("--has-salary", action="store_true", help="Only show jobs with salary disclosed")
     p_top.add_argument("--min-salary", type=int, default=0, help="Minimum salary in EUR")
     p_top.add_argument("--min-match", type=int, default=0, help="Minimum profile match percentage (0-100)")
@@ -316,6 +326,7 @@ def _main():
     p_rev.set_defaults(func=cmd_review)
     p_rev.add_argument("--min-score", type=int, default=100, help="Minimum score (default: 100)")
     p_rev.add_argument("--limit", type=int, default=10, help="Limit number of roles (default: 10)")
+    p_rev.add_argument("--unnotified", "--new", dest="unnotified", action="store_true", help="Only jobs not yet sent to Telegram")
 
     # status
     p_stat = sub.add_parser("status", help="Update job application status")
