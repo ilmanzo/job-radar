@@ -6,6 +6,7 @@ import sys
 from radar.config import (
     ConfigError,
     get_location_config,
+    get_telegram_config,
     load_company_intel,
     load_profile,
     load_targets,
@@ -39,6 +40,7 @@ from radar.semantic import (
     get_embedding_provider,
 )
 from radar.sinks import get_sink, list_sinks
+from radar.sinks.telegram_sink import telegram_eligible
 from radar.sources import get_source, list_sources
 
 
@@ -126,24 +128,50 @@ def cmd_sync(args):
         print(f"[-] {len(failed_targets)} target(s) failed and kept their stored jobs: {', '.join(failed_targets)}", file=sys.stderr)
 
 
+def telegram_backlog(conn):
+    """Rows of active jobs the next Telegram run would alert for, and why none can be sent.
+
+    Uses the sink's own eligibility rules (telegram_eligible) instead of
+    `notified_at IS NULL`, so the list means "would be sent", not "never sent".
+    """
+    tg_cfg = get_telegram_config()
+    if not (tg_cfg.get("bot_token") and tg_cfg.get("chat_id")):
+        return [], "Telegram is not configured (bot token / chat id)"
+    if tg_cfg["min_score"] is None:
+        return [], "no notify score threshold (JOB_RADAR_NOTIFY_MIN_SCORE)"
+    rows = get_active_jobs(conn, unnotified=True)
+    rows = [r for r in rows if telegram_eligible(job_from_row(r), tg_cfg["min_score"], tg_cfg["min_salary"])]
+    return rows, ""
+
+
 def cmd_top(args):
     conn = get_db()
-    jobs = get_active_jobs(
-        conn,
-        min_score=args.min_score,
-        home_only=args.home_only,
-        by_salary=args.by_salary,
-        by_profile=args.by_profile,
-        has_salary=args.has_salary,
-        min_salary=args.min_salary,
-        min_match=args.min_match,
-        company_id=args.company,
-        limit=args.limit,
-    )
-
-    if not jobs:
-        print("No matching jobs found.")
-        return
+    if args.unnotified:
+        jobs, note = telegram_backlog(conn)
+        if note:
+            print(f"[-] Telegram backlog: nothing would be sent ({note}).")
+            return
+        print(f"Telegram backlog: {len(jobs)} job(s) would be sent")
+        jobs = jobs[:args.limit]
+        if not jobs:
+            print("No jobs would be sent.")
+            return
+    else:
+        jobs = get_active_jobs(
+            conn,
+            min_score=args.min_score,
+            home_only=args.home_only,
+            by_salary=args.by_salary,
+            by_profile=args.by_profile,
+            has_salary=args.has_salary,
+            min_salary=args.min_salary,
+            min_match=args.min_match,
+            company_id=args.company,
+            limit=args.limit,
+        )
+        if not jobs:
+            print("No matching jobs found.")
+            return
 
     print(f"\n{'SCORE':<5} | {'MATCH':<5} | {'COMPANY':<14} | {'TITLE':<38} | {'LOCATION':<24} | {'SALARY'}")
     print("-" * 115)
@@ -157,14 +185,22 @@ def cmd_top(args):
 
 def cmd_review(args):
     conn = get_db()
-    jobs = get_active_jobs(
-        conn,
-        min_score=args.min_score,
-        limit=args.limit,
-    )
+    if args.unnotified:
+        jobs, note = telegram_backlog(conn)
+        if note:
+            print(f"[-] Telegram backlog: nothing would be sent ({note}).")
+            return
+        print(f"Telegram backlog: {len(jobs)} job(s) would be sent")
+        jobs = jobs[:args.limit]
+    else:
+        jobs = get_active_jobs(
+            conn,
+            min_score=args.min_score,
+            limit=args.limit,
+        )
 
     if not jobs:
-        print("No jobs found for review.")
+        print("No jobs to review.")
         return
 
     for j in jobs:
@@ -231,11 +267,13 @@ def cmd_stats(args):
     total_home = conn.execute("SELECT count(*) FROM jobs WHERE active = 1 AND is_home_direct = 1").fetchone()[0]
     total_sal = conn.execute("SELECT count(*) FROM jobs WHERE active = 1 AND salary_norm_max > 0").fetchone()[0]
     high_match = conn.execute("SELECT count(*) FROM jobs WHERE active = 1 AND profile_match_pct >= 75").fetchone()[0]
+    backlog, backlog_note = telegram_backlog(conn)
 
     print(f"Active tracked jobs in DB: {total_active}")
     print(f"Jobs with direct {country_name} location: {total_home}")
     print(f"Jobs with salary disclosed: {total_sal}")
     print(f"Jobs with >=75% profile match: {high_match}")
+    print(f"Telegram backlog (would be sent): {len(backlog)}" + (f" ({backlog_note})" if backlog_note else ""))
 
     print("\nAvailable Source Plugins:")
     for s in list_sources():
@@ -305,6 +343,7 @@ def _main():
     p_top.add_argument("--home-only", dest="home_only", action="store_true", help="Only show direct home-country locations")
     p_top.add_argument("--by-salary", action="store_true", help="Sort highest paying jobs first")
     p_top.add_argument("--by-profile", action="store_true", help="Sort highest profile match first")
+    p_top.add_argument("--unnotified", dest="unnotified", action="store_true", help="Jobs that the next Telegram run would send (drops already notified)")
     p_top.add_argument("--has-salary", action="store_true", help="Only show jobs with salary disclosed")
     p_top.add_argument("--min-salary", type=int, default=0, help="Minimum salary in EUR")
     p_top.add_argument("--min-match", type=int, default=0, help="Minimum profile match percentage (0-100)")
@@ -316,6 +355,7 @@ def _main():
     p_rev.set_defaults(func=cmd_review)
     p_rev.add_argument("--min-score", type=int, default=100, help="Minimum score (default: 100)")
     p_rev.add_argument("--limit", type=int, default=10, help="Limit number of roles (default: 10)")
+    p_rev.add_argument("--unnotified", dest="unnotified", action="store_true", help="Jobs that the next Telegram run would send (drops already notified)")
 
     # status
     p_stat = sub.add_parser("status", help="Update job application status")
