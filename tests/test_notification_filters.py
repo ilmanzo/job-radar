@@ -1,6 +1,10 @@
 """Tests for sink notification suppression on foreign EU single-country remote roles."""
 
+import contextlib
+import io
+import json
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import MagicMock, patch
 
 from radar.models import Job, ProfileMatch, SalaryInfo
@@ -86,6 +90,23 @@ class TestNotificationSinks(unittest.TestCase):
         res = notify_new_jobs([job_uk])
         self.assertFalse(res)
         self.assertFalse(mock_send.called)
+
+    @patch("radar.sinks.telegram_sink.urllib.request.urlopen")
+    def test_telegram_http_error_body_is_logged(self, mock_open):
+        err = HTTPError(
+            "https://api.telegram.org/botX/sendMessage",
+            400,
+            "Bad Request",
+            {},
+            io.BytesIO(json.dumps({"ok": False, "description": "Bad Request: chat not found"}).encode()),
+        )
+        mock_open.side_effect = err
+        from radar.sinks.telegram_sink import send_telegram_message
+        out = io.StringIO()
+        with contextlib.redirect_stderr(out):
+            ok = send_telegram_message("<b>x</b>", token="t", chat_id=1)
+        self.assertFalse(ok)
+        self.assertIn("HTTP 400: Bad Request: chat not found", out.getvalue())
 
     @patch("subprocess.run")
     @patch("shutil.which", return_value="/usr/bin/notify-send")
