@@ -12,6 +12,10 @@
 #   eor_supported: company hires via Employer of Record (+score)
 #   allowed_countries: optional extra countries accepted for this company only
 #   amazon only: queries (search terms, worldwide) and country_queries (terms, home country only)
+#   allow_foreign_onsite: keep roles tied to another country (hybrid/on-site, or remote
+#     but restricted to it) instead of dropping or flagging them; tagged loc:foreign_onsite
+#     and, unlike loc:foreign_restriction, eligible for alerts. They get no home-entity/EOR bonus.
+#   foreign_onsite_penalty: score delta for those roles, a negative integer (default -40)
 #   rss: url (feed URL), optional location, description_namespaces
 #   personio: board (subdomain, full host or URL), optional language, skip_sections
 
