@@ -35,6 +35,7 @@ def get_db(db_path: str = DB_PATH) -> sqlite3.Connection:
                 matched_skills TEXT DEFAULT '',
                 pitch_bullets TEXT DEFAULT '',
                 first_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 active INTEGER DEFAULT 1,
                 notified_at TIMESTAMP DEFAULT NULL,
@@ -45,6 +46,13 @@ def get_db(db_path: str = DB_PATH) -> sqlite3.Connection:
         for legacy in ("is_italy_direct", "is_local_direct"):  # legacy column names
             if legacy in cols:
                 conn.execute(f"ALTER TABLE jobs RENAME COLUMN {legacy} TO is_home_direct")
+        if "created_at" not in cols:
+            # Migration: true first-insert timestamp, backfilled from the dates we have.
+            conn.execute("ALTER TABLE jobs ADD COLUMN created_at TIMESTAMP")
+            conn.execute(
+                "UPDATE jobs SET created_at = COALESCE(first_seen, last_seen, CURRENT_TIMESTAMP) "
+                "WHERE created_at IS NULL"
+            )
         if "embedding_status" not in cols:
             conn.execute("ALTER TABLE jobs ADD COLUMN embedding_status TEXT DEFAULT 'pending'")
         if "semantic_score" not in cols:
@@ -79,6 +87,7 @@ def get_db(db_path: str = DB_PATH) -> sqlite3.Connection:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_active_score ON jobs(active, score DESC)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_company ON jobs(company_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_salary ON jobs(salary_norm_max DESC)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_created ON jobs(created_at DESC)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_embedding ON jobs(embedding_status)")
 
         conn.execute("""
@@ -130,9 +139,9 @@ def upsert_job(conn: sqlite3.Connection, job: Job):
                 id, company_id, title, location, is_home_direct, is_emea_remote,
                 score, url, tags, salary_min, salary_max, salary_currency,
                 salary_display, salary_norm_max, profile_match_pct, matched_skills,
-                pitch_bullets, content, first_seen, last_seen, active
+                pitch_bullets, content, first_seen, created_at, last_seen, active
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                      COALESCE(?, CURRENT_TIMESTAMP), CURRENT_TIMESTAMP, 1)
+                      COALESCE(?, CURRENT_TIMESTAMP), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)
             ON CONFLICT(id) DO UPDATE SET
                 title=excluded.title,
                 location=excluded.location,
@@ -226,6 +235,8 @@ def get_active_jobs(
     by_salary: bool = False,
     by_profile: bool = False,
     unnotified: bool = False,
+    by_newest: bool = False,
+    since: Optional[str] = None,
     has_salary: bool = False,
     min_salary: int = 0,
     min_match: int = 0,
@@ -261,7 +272,13 @@ def get_active_jobs(
     if unnotified:
         query += " AND notified_at IS NULL"
 
-    if by_salary:
+    if since:
+        query += " AND COALESCE(created_at, first_seen) >= ?"
+        params.append(since)
+
+    if by_newest:
+        query += " ORDER BY COALESCE(created_at, first_seen, last_seen) DESC, score DESC"
+    elif by_salary:
         query += " ORDER BY salary_norm_max DESC, score DESC"
     elif by_profile:
         query += " ORDER BY profile_match_pct DESC, score DESC"
