@@ -225,6 +225,7 @@ def get_active_jobs(
     home_only: bool = False,
     by_salary: bool = False,
     by_profile: bool = False,
+    unnotified: bool = False,
     has_salary: bool = False,
     min_salary: int = 0,
     min_match: int = 0,
@@ -256,6 +257,9 @@ def get_active_jobs(
     if company_id:
         query += " AND company_id = ?"
         params.append(company_id)
+
+    if unnotified:
+        query += " AND notified_at IS NULL"
 
     if by_salary:
         query += " ORDER BY salary_norm_max DESC, score DESC"

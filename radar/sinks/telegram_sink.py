@@ -113,6 +113,31 @@ def send_jobs(jobs: List[Job], token: Optional[str] = None, chat_id: Optional[in
     return sent
 
 
+def telegram_eligible(job: Job, min_score: int, min_salary: Optional[int]) -> bool:
+    """Whether TelegramSink would alert for this job at these thresholds.
+
+    Shared with the CLI backlog view: foreign-restricted jobs, jobs without
+    technical/profile relevance and jobs under the score threshold (unless
+    their salary reaches min_salary) are skipped by the sink.
+    """
+    # Drop jobs locked to foreign EU countries that don't hire in the configured country
+    if any("loc:foreign_restriction" in t for t in job.tags):
+        return False
+
+    # Drop jobs without technical or profile qualification
+    # (prevents company tier/entity bonuses + freshness from triggering alerts on non-technical roles)
+    has_tech_relevance = (
+        bool(job.profile and job.profile.match_pct > 0)
+        or any(t.startswith(("role:", "tech:", "semantic:")) for t in job.tags)
+    )
+    if not has_tech_relevance:
+        return False
+
+    if job.score >= min_score:
+        return True
+    return bool(min_salary is not None and job.salary.norm_max_eur and job.salary.norm_max_eur >= min_salary)
+
+
 class TelegramSink(BaseSink):
     name = "telegram"
 
@@ -134,28 +159,16 @@ class TelegramSink(BaseSink):
 
         eligible_jobs = []
         for j in jobs:
-            # Drop jobs locked to foreign EU countries that don't hire in the configured country
-            if any("loc:foreign_restriction" in t for t in j.tags):
+            if not telegram_eligible(j, min_score, min_salary):
                 continue
-
-            # Drop jobs without technical or profile qualification
-            # (prevents company tier/entity bonuses + freshness from triggering alerts on non-technical roles)
-            has_tech_relevance = (
-                bool(j.profile and j.profile.match_pct > 0)
-                or any(t.startswith(("role:", "tech:", "semantic:")) for t in j.tags)
-            )
-            if not has_tech_relevance:
-                continue
-
-            if j.score >= min_score or (min_salary is not None and j.salary.norm_max_eur and j.salary.norm_max_eur >= min_salary):
-                if force:
+            if force:
+                eligible_jobs.append(j)
+            elif conn:
+                row = conn.execute("SELECT notified_at FROM jobs WHERE id = ?", (j.id,)).fetchone()
+                if row and row["notified_at"] is None:
                     eligible_jobs.append(j)
-                elif conn:
-                    row = conn.execute("SELECT notified_at FROM jobs WHERE id = ?", (j.id,)).fetchone()
-                    if row and row["notified_at"] is None:
-                        eligible_jobs.append(j)
-                else:
-                    eligible_jobs.append(j)
+            else:
+                eligible_jobs.append(j)
 
         if not eligible_jobs:
             return
