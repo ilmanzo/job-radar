@@ -1,6 +1,7 @@
 """Location evaluation & geographic scoring stage."""
 
 import re
+import sys
 from dataclasses import dataclass
 from typing import Dict, FrozenSet, List, Optional, Set
 
@@ -67,6 +68,7 @@ class LocationFacts:
     non_eu: bool
     global_or_emea: bool
     foreign_countries: FrozenSet[str]
+    foreign_onsite_ok: bool = False  # target opted in via allow_foreign_onsite and the job is in another (non-global) country
 
 
 def classify_location(raw_job: RawJob, context: PipelineContext, loc_cfg: dict) -> LocationFacts:
@@ -93,6 +95,8 @@ def classify_location(raw_job: RawJob, context: PipelineContext, loc_cfg: dict) 
     home_cities = load_countries().get(home_country, {}).get("cities") or []
     loc_lower = location.lower()
     title_non_eu = bool(TITLE_REGION_LOCK_RE.search(title))
+    non_eu = bool(NON_EU_DISQUALIFY_RE.search(location)) or bool(TITLE_NON_EU_RE.search(title))
+    foreign_countries = frozenset(get_eu_countries(title_loc) - ({home_country} | set(allowed)))
 
     return LocationFacts(
         direct_home=direct_home,
@@ -102,38 +106,56 @@ def classify_location(raw_job: RawJob, context: PipelineContext, loc_cfg: dict) 
         hybrid_or_onsite=bool(HYBRID_RE.search(title_loc) or ONSITE_RE.search(title_loc)),
         matches_home_city=bool(candidate_city and re.search(rf"\b{re.escape(candidate_city)}\b", location, re.IGNORECASE)),
         has_different_city=any(bool(re.search(rf"\b{re.escape(c)}\b", loc_lower)) for c in home_cities if c != candidate_city),
-        non_eu=bool(NON_EU_DISQUALIFY_RE.search(location)) or bool(TITLE_NON_EU_RE.search(title)),
+        non_eu=non_eu,
         global_or_emea=(bool(LOCATION_EMEA_REMOTE_RE.search(location)) or title_geo) and not title_non_eu,
-        foreign_countries=frozenset(get_eu_countries(title_loc) - ({home_country} | set(allowed))),
+        foreign_countries=foreign_countries,
+        foreign_onsite_ok=bool(context.target.extra.get("allow_foreign_onsite")) and bool(foreign_countries) and not non_eu,
     )
 
 
 def decide_location(f: LocationFacts, remote_only: bool) -> Optional[str]:
-    """Eligibility verdict: None (drop) or "home" | "allowed" | "foreign" | "emea"."""
+    """Eligibility verdict: None (drop) or "home" | "allowed" | "foreign" | "foreign_onsite" | "emea"."""
     direct = f.direct_home or f.direct_allowed
     if remote_only:
         if f.hybrid_or_onsite and not f.matches_home_city:
             return None
         if not f.remote and (f.has_different_city or not f.matches_home_city):
             return None
-    elif f.hybrid_or_onsite and not direct:
+    elif f.hybrid_or_onsite and not direct and not f.foreign_onsite_ok:
         return None
 
     # Non-EU positions are out unless the candidate is in that country or the job is EMEA/global.
     if f.non_eu and not (direct or f.global_or_emea):
         return None
-    if not (direct or f.remote):
+    if not (direct or f.remote or f.foreign_onsite_ok):
         return None
 
     if f.direct_home:
         return "home"
     if f.direct_allowed:
         return "allowed"
+    if f.foreign_onsite_ok:
+        return "foreign_onsite"
     if f.foreign_countries and f.remote:
         return "foreign"  # remote, but locked to another single country
     if f.geo_remote:
         return "emea"
     return None
+
+
+_warned_penalty = set()
+
+
+def foreign_onsite_penalty(context: PipelineContext) -> int:
+    """Score delta for foreign roles a target accepts (``foreign_onsite_penalty``, default -40)."""
+    value = context.target.extra.get("foreign_onsite_penalty", -40)
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        if context.target.id not in _warned_penalty:
+            _warned_penalty.add(context.target.id)
+            print(f"[-] Warning: {context.target.id}: foreign_onsite_penalty {value!r} is not an integer; using -40", file=sys.stderr)
+        return -40
 
 
 class LocationStage(PipelineStage):
@@ -160,4 +182,7 @@ class LocationStage(PipelineStage):
             return StageResult(True, 15, ["loc:allowed_country"])
         if verdict == "foreign":
             return StageResult(True, -40, ["loc:foreign_restriction(-40)"])
+        if verdict == "foreign_onsite":
+            penalty = foreign_onsite_penalty(context)
+            return StageResult(True, penalty, [f"loc:foreign_onsite({penalty})"])
         return StageResult(True, 10, ["loc:emea_remote"])

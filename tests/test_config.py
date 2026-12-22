@@ -373,6 +373,10 @@ class TestDecideLocation(unittest.TestCase):
         self.assertEqual(d(self.facts(direct_allowed=True), False), "allowed")
         self.assertEqual(d(self.facts(remote=True, foreign_countries=frozenset({"poland"})), False), "foreign")
         self.assertEqual(d(self.facts(remote=True, geo_remote=True), False), "emea")
+        foreign_ok = dict(foreign_countries=frozenset({"poland"}), foreign_onsite_ok=True)
+        self.assertEqual(d(self.facts(hybrid_or_onsite=True, **foreign_ok), False), "foreign_onsite")
+        self.assertEqual(d(self.facts(remote=True, geo_remote=True, **foreign_ok), False), "foreign_onsite")
+        self.assertIsNone(d(self.facts(hybrid_or_onsite=True, **foreign_ok), True))  # remote_only still drops on-site
         self.assertIsNone(d(self.facts(remote=True), False))  # remote keyword, no region/country
         self.assertIsNone(d(self.facts(), False))
         self.assertIsNone(d(self.facts(direct_home=True, hybrid_or_onsite=True), True))  # remote_only: hybrid elsewhere
