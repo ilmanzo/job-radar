@@ -126,6 +126,12 @@ Sync with Telegram and Desktop alerts enabled:
 python3 radar.py sync --notify
 ```
 
+Send the pending Telegram alerts for jobs already in the database, without scraping (same rules as `top --unnotified`; `--notify-min-score` overrides the threshold, `--dry-run` only lists what would be sent). Useful to resend after fixing a Telegram error or an interrupted run:
+```bash
+python3 radar.py notify --dry-run
+python3 radar.py notify
+```
+
 Sync only a single target company:
 ```bash
 python3 radar.py sync --company cloudflare
