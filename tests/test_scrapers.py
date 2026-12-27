@@ -10,6 +10,7 @@ from radar.scrapers.pagopa import PagoPAScraper
 from radar.pipeline.salary import extract_salary
 from radar.models import RawJob
 from radar.scrapers.flyio import FlyIOScraper
+from radar.scrapers.heliont import HeliontScraper
 from radar.sources import get_source, list_sources
 from radar.sources.scraper import HtmlScraperSource
 
@@ -158,6 +159,41 @@ class TestScraperFramework(unittest.TestCase):
         self.assertEqual(jobs[0].title, "Networking Engineer: Proxy and Corrosion")
         self.assertEqual(jobs[0].location, "Remote")
         self.assertIn("Agent workloads", jobs[0].content)
+
+    @patch.object(HeliontScraper, "fetch_html")
+    def test_heliont_scraper_parsing(self, mock_fetch):
+        sample_html = """
+        <div class="row vacancy__render">
+            <div class="vacancy__title">
+                <a href="https://universo.intervieweb.it/app.php?opmode=guest&module=iframeAnnunci&act1=1&IdAnnuncio=743742">
+                    <h3>Cloud &amp; DevOps Engineer</h3>
+                </a>
+            </div>
+            <span class="subtitle__informations" title="Sede">
+                <span class="sr-only">Sede </span>Milano, Italia
+            </span>
+            <div class="vacancy__description text-max-2-rows">
+                Sviluppo architetture cloud e Kubernetes.
+            </div>
+        </div>
+        """
+        mock_fetch.side_effect = lambda url, **kwargs: "Heliont S.r.l. Cloud & DevOps Engineer detailed description." if "act1=1" in url else sample_html
+
+        target = CompanyTarget(
+            id="heliont",
+            name="Heliont",
+            tier="scaleup",
+            ats="scraper",
+            board="heliont",
+            entity_in_home_country=True,
+        )
+        scraper = HeliontScraper()
+        jobs = scraper.scrape(target)
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0].id, "heliont_743742")
+        self.assertEqual(jobs[0].title, "Cloud & DevOps Engineer")
+        self.assertEqual(jobs[0].location, "Milano, Italia")
+        self.assertIn("Cloud & DevOps Engineer detailed description", jobs[0].content)
 
     def test_ashby_salary_extraction(self):
         cases = [
