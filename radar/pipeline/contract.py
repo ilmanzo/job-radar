@@ -42,10 +42,11 @@ class ContractStage(PipelineStage):
             tags.append("tier:scaleup")
 
         # Legal entity / EOR bonus (only awarded if role is direct home country or broad global remote)
-        # Bypassed if single-country foreign restriction is present
+        # Bypassed if single-country foreign restriction is present, or the role is a
+        # foreign one that the target opted into (allow_foreign_onsite)
         loc_cfg = get_location_config()
         home_country = loc_cfg["home_country"]
-        is_foreign_restricted = any("loc:foreign_restriction" in t for t in job.tags)
+        is_foreign_restricted = any(t.startswith(("loc:foreign_restriction", "loc:foreign_onsite")) for t in job.tags)
 
         if not is_foreign_restricted:
             if company.has_home_entity():
