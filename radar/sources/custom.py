@@ -91,7 +91,13 @@ class DynatraceSource(BaseSource):
         max_pages = 40  # safety stop (1000 postings)
 
         for _ in range(max_pages):
-            html_text = http_get_text(f"{url_base}?q=&startrow={startrow}")
+            try:
+                html_text = http_get_text(f"{url_base}?q=&startrow={startrow}")
+            except FetchError:
+                # If later pagination pages fail/time out, return jobs collected so far
+                if jobs:
+                    break
+                raise
             tiles = re.findall(
                 r'<li class="job-tile job-id-(\d+)[^"]*" data-url="([^"]+)".*?'
                 r'<a class="jobTitle-link[^"]*"[^>]*>(.*?)</a>.*?'

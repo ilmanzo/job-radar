@@ -134,6 +134,32 @@ class TestSourceContract(unittest.TestCase):
         ids = {j.id for j in jobs}
         self.assertEqual(ids, {"wd_acme_common", "wd_acme_software", "wd_acme_platform", "wd_acme_sre"})
 
+    def test_smartrecruiters_splits_or_search_text_and_deduplicates(self):
+        seen_urls = []
+
+        def fake(req, **kw):
+            url = req.full_url
+            seen_urls.append(url)
+            q = "software" if "q=software" in url else "platform"
+            return resp({
+                "totalFound": 2,
+                "content": [
+                    {"id": "common", "name": "Common Dev"},
+                    {"id": f"role_{q}", "name": f"Dev {q}"},
+                ],
+            })
+
+        with patch(URLOPEN, side_effect=fake):
+            jobs = get_source("smartrecruiters").fetch(
+                self.target(ats="smartrecruiters", search_text="software OR platform")
+            )
+
+        self.assertTrue(any("q=software" in u for u in seen_urls))
+        self.assertTrue(any("q=platform" in u for u in seen_urls))
+        self.assertEqual(len(jobs), 3)
+        ids = {j.id for j in jobs}
+        self.assertEqual(ids, {"sr_acme_common", "sr_acme_role_software", "sr_acme_role_platform"})
+
     def test_workable_detail_failure_is_best_effort(self):
         listing = {"results": [{"shortcode": "A", "title": "SRE", "remote": True}, {"shortcode": "B", "title": "Dev"}]}
 

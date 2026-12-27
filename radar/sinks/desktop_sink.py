@@ -30,6 +30,11 @@ class DesktopSink(BaseSink):
         header = f"Job Radar: Top Match [{top.score}]"
         body = f"{top.company_id.capitalize()}: {top.title}"
         try:
-            subprocess.run([notify_bin, header, body], check=False)
+            subprocess.run(
+                [notify_bin, header, body],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
         except Exception:
             pass
