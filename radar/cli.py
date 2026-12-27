@@ -128,20 +128,41 @@ def cmd_sync(args):
         print(f"[-] {len(failed_targets)} target(s) failed and kept their stored jobs: {', '.join(failed_targets)}", file=sys.stderr)
 
 
-def telegram_backlog(conn):
+def telegram_backlog(conn, min_score=None):
     """Rows of active jobs the next Telegram run would alert for, and why none can be sent.
 
     Uses the sink's own eligibility rules (telegram_eligible) instead of
     `notified_at IS NULL`, so the list means "would be sent", not "never sent".
+    `min_score` overrides the configured notify threshold (like `--notify-min-score`).
     """
     tg_cfg = get_telegram_config()
     if not (tg_cfg.get("bot_token") and tg_cfg.get("chat_id")):
         return [], "Telegram is not configured (bot token / chat id)"
-    if tg_cfg["min_score"] is None:
+    threshold = tg_cfg["min_score"] if min_score is None else min_score
+    if threshold is None:
         return [], "no notify score threshold (JOB_RADAR_NOTIFY_MIN_SCORE)"
     rows = get_active_jobs(conn, unnotified=True)
-    rows = [r for r in rows if telegram_eligible(job_from_row(r), tg_cfg["min_score"], tg_cfg["min_salary"])]
+    rows = [r for r in rows if telegram_eligible(job_from_row(r), threshold, tg_cfg["min_salary"])]
     return rows, ""
+
+
+def cmd_notify(args):
+    """Send the pending Telegram alerts from the database, without syncing."""
+    conn = get_db()
+    rows, note = telegram_backlog(conn, args.notify_min_score)
+    if note:
+        print(f"[-] Telegram: nothing to send ({note}).", file=sys.stderr)
+        return
+    if not rows:
+        print("No pending Telegram alerts.")
+        return
+    jobs = [job_from_row(r) for r in rows]
+    if args.dry_run:
+        print(f"[*] Telegram dry run: {len(jobs)} job(s) would be sent.")
+        for j in jobs[:5]:
+            print(f"    {j.score:>4} {j.company_id.capitalize()}: {j.title}")
+        return
+    get_sink("telegram").export(jobs, {"db_conn": conn, "min_score": args.notify_min_score})
 
 
 def cmd_top(args):
@@ -335,6 +356,12 @@ def _main():
     p_sync.add_argument("--sinks", default="db,rss,obsidian", help="Comma-separated sink names; db always runs (default: db,rss,obsidian)")
     p_sync.add_argument("--notify", action="store_true", help="Dispatch notifications (telegram, desktop)")
     p_sync.add_argument("--force-notify", action="store_true", help="Force notification of all eligible jobs")
+
+    # notify
+    p_notify = sub.add_parser("notify", help="Send pending Telegram alerts from the database, without syncing")
+    p_notify.add_argument("--notify-min-score", type=int, default=None, help="Minimum score for a Telegram alert (default: JOB_RADAR_NOTIFY_MIN_SCORE or settings)")
+    p_notify.add_argument("--dry-run", action="store_true", help="List what would be sent without sending or marking jobs notified")
+    p_notify.set_defaults(func=cmd_notify)
 
     # top
     p_top = sub.add_parser("top", help="Show top scored jobs")
