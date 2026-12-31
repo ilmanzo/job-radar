@@ -56,7 +56,7 @@ class SmartRecruitersSource(BaseSource):
                         location=full_loc,
                         url=f"https://jobs.smartrecruiters.com/{comp_id}/{job_id}",
                         content="",
-                        posted_date=parse_job_date(item.get("releasedDate")),
+                        posted_date=parse_job_date(item.get("releasedDate") or item.get("createdOn")),
                     )
                 offset += limit
                 if offset >= data.get("totalFound", 0):

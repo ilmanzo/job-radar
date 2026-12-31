@@ -241,6 +241,61 @@ class TestSourceContract(unittest.TestCase):
         self.assertIn("C++, Linux", jobs[0].content)
         self.assertEqual(jobs[0].posted_date, "2026-11-09 17:32:13")
 
+    def test_recruitee_date_semantics_prefers_published_at(self):
+        sample = {
+            "offers": [
+                {
+                    "id": 1,
+                    "title": "SRE",
+                    "slug": "sre",
+                    "created_at": "2026-01-01T10:00:00Z",
+                    "published_at": "2026-05-01T12:00:00Z",
+                },
+                {
+                    "id": 2,
+                    "title": "DevOps",
+                    "slug": "devops",
+                    "created_at": "2026-02-01T10:00:00Z",
+                    "published_at": None,
+                },
+            ]
+        }
+        with patch(URLOPEN, return_value=resp(sample)):
+            jobs = get_source("recruitee").fetch(self.target(ats="recruitee"))
+        self.assertEqual(jobs[0].posted_date, "2026-05-01 12:00:00")
+        self.assertEqual(jobs[1].posted_date, "2026-02-01 10:00:00")
+
+    def test_smartrecruiters_date_semantics_fallback(self):
+        sample = {
+            "content": [
+                {
+                    "id": "sr1",
+                    "name": "Platform Engineer",
+                    "releasedDate": None,
+                    "createdOn": "2026-06-15T08:00:00.000Z",
+                }
+            ],
+            "totalFound": 1,
+        }
+        with patch(URLOPEN, return_value=resp(sample)):
+            jobs = get_source("smartrecruiters").fetch(self.target(ats="smartrecruiters"))
+        self.assertEqual(jobs[0].posted_date, "2026-06-15 08:00:00")
+
+    def test_workable_date_semantics_fallback(self):
+        sample = {
+            "results": [
+                {
+                    "shortcode": "w1",
+                    "title": "Kernel Engineer",
+                    "published": None,
+                    "created_at": "2026-07-20T14:30:00Z",
+                }
+            ]
+        }
+        with patch(URLOPEN, side_effect=[resp(sample), resp({})]):
+            jobs = get_source("workable").fetch(self.target(ats="workable"))
+        self.assertEqual(jobs[0].posted_date, "2026-07-20 14:30:00")
+
 
 if __name__ == "__main__":
     unittest.main()

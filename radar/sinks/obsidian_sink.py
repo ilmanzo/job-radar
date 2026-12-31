@@ -350,6 +350,7 @@ location: {yq(j.location)}
 home_direct: {bool(is_direct_home)}
 home_entity: {yq(home_entity)}
 status: {yq(status)}
+active: true
 url: {yq(j.url)}
 date_updated: "{datetime.date.today().isoformat()}"
 tags:
@@ -388,6 +389,37 @@ tags:
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(note_content.strip() + "\n")
 
+        # Archive stale notes for jobs no longer in the active snapshot
+        active_job_ids = {j.id for j in jobs}
+        archived_count = 0
+        today_str = datetime.date.today().isoformat()
+        if os.path.exists(offers_dir):
+            for fname in os.listdir(offers_dir):
+                if not fname.endswith(".md"):
+                    continue
+                fpath = os.path.join(offers_dir, fname)
+                try:
+                    with open(fpath, "r", encoding="utf-8") as f:
+                        content = f.read()
+                except OSError:
+                    continue
+                meta, _ = parse_existing_frontmatter(content)
+                jid = meta.get("job_id")
+                if not jid or jid in active_job_ids:
+                    continue
+                status_val = meta.get("status", "")
+                active_val = meta.get("active")
+                if (active_val is False or str(active_val).lower() == "false") and status_val in ("archived", "closed"):
+                    continue
+                archived_content = update_frontmatter_for_archive(content, today_str)
+                if archived_content != content:
+                    try:
+                        with open(fpath, "w", encoding="utf-8") as f:
+                            f.write(archived_content)
+                        archived_count += 1
+                    except OSError:
+                        pass
+
         dashboard_path = os.path.join(jobs_root, "Job Radar Dashboard.md")
         write_dashboard(dashboard_path, jobs, intel_data, note_names)
-        print(f"[+] Obsidian export: {exported_count} new, {updated_count} updated.")
+        print(f"[+] Obsidian export: {exported_count} new, {updated_count} updated, {archived_count} archived.")

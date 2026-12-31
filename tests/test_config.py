@@ -356,6 +356,46 @@ class TestBadConfigFiles(unittest.TestCase):
             pass
         self.assertEqual(_read_yaml_cached(f.name, {"mtime": None, "data": None}, "x", {"d": 1}), {"d": 1})
 
+    def test_broken_targets_raises_config_error(self):
+        import tempfile
+        from unittest.mock import patch
+        import radar.config as cfg
+
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
+            f.write("companies:\n  - [broken yaml\n")
+        with patch.object(cfg, "TARGETS_FILE", f.name), self.assertRaises(cfg.ConfigError) as cm:
+            cfg.load_targets()
+        self.assertIn("targets", str(cm.exception))
+        self.assertIn(f.name, str(cm.exception))
+
+    def test_broken_countries_raises_config_error(self):
+        import tempfile
+        from unittest.mock import patch
+        import radar.config as cfg
+
+        cfg.load_countries.cache_clear()
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
+            f.write("countries:\n  italy:\n  - [broken\n")
+        try:
+            with patch.object(cfg, "COUNTRIES_FILE", f.name), self.assertRaises(cfg.ConfigError) as cm:
+                cfg.load_countries()
+            self.assertIn("countries", str(cm.exception))
+            self.assertIn(f.name, str(cm.exception))
+        finally:
+            cfg.load_countries.cache_clear()
+
+    def test_broken_legacy_telegram_json_raises_config_error(self):
+        import tempfile
+        from unittest.mock import patch
+        import radar.config as cfg
+
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            f.write("{invalid json")
+        with patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "", "TELEGRAM_CONFIG_JSON": f.name}):
+            with self.assertRaises(cfg.ConfigError) as cm:
+                cfg.get_telegram_config()
+            self.assertIn(f.name, str(cm.exception))
+
 
 class TestDecideLocation(unittest.TestCase):
     def facts(self, **kw):

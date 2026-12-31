@@ -69,6 +69,40 @@ class TestSyncEmptyFetch(unittest.TestCase):
         source.fetch.return_value = []
         self.assertEqual(self.sync_with(source), 0)
 
+    def test_crash_on_subsequent_target_leaves_earlier_target_active(self):
+        from radar import cli
+
+        conn = get_db(":memory:")
+        upsert_job(conn, Job(id="j1", company_id="acme", title="SRE", location="Remote", url="u", score=90))
+        target1 = CompanyTarget(id="acme", name="Acme")
+        target2 = CompanyTarget(id="beta", name="Beta")
+
+        source1 = MagicMock()
+        source1.fetch.return_value = [RawJob(id="j1", company_id="acme", title="SRE", location="Remote", url="u")]
+
+        source2 = MagicMock()
+        source2.fetch.return_value = [RawJob(id="j2", company_id="beta", title="DevOps", location="Remote", url="u")]
+
+        engine = MagicMock()
+        def fake_process(raw, ctx):
+            if ctx.target.id == "beta":
+                raise RuntimeError("crash mid-loop on beta")
+            return Job(id="j1", company_id="acme", title="SRE", location="Remote", url="u", score=90)
+        engine.process.side_effect = fake_process
+
+        args = argparse.Namespace(company=None, min_score=0, sinks="", notify=False, force_notify=False)
+        with patch.object(cli, "get_db", return_value=conn), \
+             patch.object(cli, "load_targets", return_value=[target1, target2]), \
+             patch.object(cli, "get_source", side_effect=lambda ats: source1 if ats == target1.ats else source2), \
+             patch.object(cli, "PipelineEngine", return_value=engine):
+            with self.assertRaises(RuntimeError):
+                cli.cmd_sync(args)
+
+        # Earlier target 'acme' should be active and consistent despite beta crashing
+        row = conn.execute("SELECT active FROM jobs WHERE id='j1'").fetchone()
+        self.assertIsNotNone(row)
+        self.assertEqual(row[0], 1)
+
     def test_sinks_without_db_still_store_jobs_before_other_sinks(self):
         from radar import cli
         from radar.sinks import get_sink as real_get_sink

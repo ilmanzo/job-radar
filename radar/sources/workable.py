@@ -62,7 +62,7 @@ class WorkableSource(BaseSource):
                     location=full_loc,
                     url=f"https://apply.workable.com/{account_slug}/j/{shortcode}/",
                     content=content,
-                    posted_date=parse_job_date(item.get("published")),
+                    posted_date=parse_job_date(item.get("published") or item.get("created_at")),
                 )
             )
         return jobs

@@ -28,7 +28,7 @@ class RecruiteeSource(BaseSource):
                     location=", ".join(dict.fromkeys(loc_parts)),
                     url=item.get("careers_url") or f"https://{company}.recruitee.com/o/{item.get('slug', jid)}",
                     content=item.get("description", "") or "",
-                    posted_date=parse_job_date(item.get("created_at")),
+                    posted_date=parse_job_date(item.get("published_at") or item.get("created_at")),
                 )
             )
         return jobs

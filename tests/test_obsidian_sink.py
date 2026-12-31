@@ -54,6 +54,41 @@ class TestObsidianSink(unittest.TestCase):
             with open(path, encoding="utf-8") as f:
                 self.assertIn("my secret note", f.read())
 
+    def test_stale_notes_are_archived_when_jobs_disappear(self):
+        job = make_job("a1", "SRE", "Berlin")
+        with tempfile.TemporaryDirectory() as vault:
+            ObsidianSink().export([job], {"vault_path": vault})
+            offers = os.path.join(vault, "jobs", "offers")
+            note_file = os.path.join(offers, os.listdir(offers)[0])
+            meta = frontmatter(note_file)
+            self.assertEqual(meta["status"], "new")
+            self.assertEqual(meta["active"], True)
+
+            # Job disappears from snapshot: note should be archived
+            ObsidianSink().export([], {"vault_path": vault})
+            meta = frontmatter(note_file)
+            self.assertEqual(meta["status"], "archived")
+            self.assertEqual(meta["active"], False)
+            self.assertIn("archived_date", meta)
+
+    def test_applied_notes_become_closed_when_archived(self):
+        job = make_job("a1", "SRE", "Berlin")
+        with tempfile.TemporaryDirectory() as vault:
+            ObsidianSink().export([job], {"vault_path": vault})
+            offers = os.path.join(vault, "jobs", "offers")
+            note_file = os.path.join(offers, os.listdir(offers)[0])
+            with open(note_file, "r", encoding="utf-8") as f:
+                content = f.read()
+            with open(note_file, "w", encoding="utf-8") as f:
+                f.write(content.replace('status: "new"', 'status: "applied"'))
+
+            # Disappears: applied jobs should transition to closed
+            ObsidianSink().export([], {"vault_path": vault})
+            meta = frontmatter(note_file)
+            self.assertEqual(meta["status"], "closed")
+            self.assertEqual(meta["active"], False)
+            self.assertIn("archived_date", meta)
+
 
 if __name__ == "__main__":
     unittest.main()

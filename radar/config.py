@@ -41,8 +41,8 @@ def load_dotenv_if_present(dotenv_path: Optional[str] = None):
                 v = v.strip().strip('"').strip("'")
                 if k and k not in os.environ:
                     os.environ[k] = v
-    except Exception:
-        pass
+    except (OSError, UnicodeDecodeError) as e:
+        print(f"[-] Warning: could not read .env file {dotenv_path}: {e}", file=sys.stderr)
 
 
 # Automatically load local .env if present
@@ -343,8 +343,8 @@ def get_telegram_config() -> Dict[str, Any]:
             with open(legacy_cfg_path, "r", encoding="utf-8") as f:
                 cfg = json.load(f)
             token = cfg.get("telegram", {}).get("bot_token")
-        except Exception:
-            pass
+        except (OSError, json.JSONDecodeError) as e:
+            raise ConfigError(f"cannot read Telegram config JSON {legacy_cfg_path}: {e}") from e
 
     chat_id_val = os.environ.get("TELEGRAM_CHAT_ID") or tg_settings.get("chat_id")
     chat_id = int(chat_id_val) if chat_id_val else None
@@ -368,8 +368,8 @@ def load_targets() -> List[CompanyTarget]:
     """Load target companies list."""
     if not os.path.exists(TARGETS_FILE):
         return []
-    with open(TARGETS_FILE, "r", encoding="utf-8") as f:
-        data = yaml.safe_load(f) or {}
+    _, data = _parse_yaml(TARGETS_FILE, "targets")
+    data = data or {}
     raw_list = data.get("companies", [])
     targets = []
     for c in raw_list:
@@ -399,8 +399,8 @@ def load_countries() -> Dict[str, dict]:
     """Load country table {name: {aliases: [...], cities: [...]}} from countries.yaml."""
     if not COUNTRIES_FILE or not os.path.exists(COUNTRIES_FILE):
         return {}
-    with open(COUNTRIES_FILE, "r", encoding="utf-8") as f:
-        data = yaml.safe_load(f) or {}
+    _, data = _parse_yaml(COUNTRIES_FILE, "countries")
+    data = data or {}
     return {k.lower(): v or {} for k, v in (data.get("countries") or {}).items()}
 
 

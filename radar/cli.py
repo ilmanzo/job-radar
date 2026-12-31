@@ -22,6 +22,7 @@ from radar.db import (
     job_from_row,
     save_job_embedding,
     update_job_status,
+    upsert_job,
 )
 from radar.http import FetchError
 from radar.discovery import (
@@ -76,8 +77,8 @@ def cmd_sync(args):
             continue
         total_scanned += len(raw_jobs)
         existing_first_seen = get_existing_first_seen(conn, target.id)
-        deactivate_company_jobs(conn, target.id)
 
+        target_jobs = []
         target_matched = 0
         for raw_job in raw_jobs:
             prev_seen = existing_first_seen.get(raw_job.id)
@@ -86,11 +87,17 @@ def cmd_sync(args):
 
             job = engine.process(raw_job, ctx)
             if job and job.score >= args.min_score:
-                all_processed_jobs.append(job)
+                target_jobs.append(job)
                 target_matched += 1
                 if raw_job.id not in existing_first_seen:
                     new_job_ids.add(job.id)
 
+        with conn:
+            deactivate_company_jobs(conn, target.id)
+            for j in target_jobs:
+                upsert_job(conn, j)
+
+        all_processed_jobs.extend(target_jobs)
         print(f"  + {target.name:<24} | Found: {len(raw_jobs):<4} | Matched: {target_matched}")
 
     # Dispatch to Sinks
