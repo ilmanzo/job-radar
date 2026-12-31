@@ -14,11 +14,11 @@ from radar.db import get_db
 TG = {"bot_token": "t", "chat_id": 1, "min_score": 100, "min_salary": None}
 
 
-def _insert(conn, jid, score, notified=None, tags="tech:linux"):
+def _insert(conn, jid, score, notified=None, tags="tech:linux", pad=""):
     conn.execute(
         "INSERT INTO jobs (id, company_id, title, location, score, tags, profile_match_pct, "
         "notified_at, active) VALUES (?, 'acme', ?, 'Finland', ?, ?, 50, ?, 1)",
-        (jid, f"Role {jid}", score, tags, notified),
+        (jid, f"Role {jid}{pad}", score, tags, notified),
     )
 
 
@@ -62,16 +62,20 @@ class TestNotifyCommand(unittest.TestCase):
         self.assertFalse(mock_send.called)
         self.assertIn("No pending Telegram alerts", out)
 
-    def test_failed_chunk_stays_pending_for_the_next_run(self):
-        for i in range(10):
-            _insert(self.conn, f"j{i}", 150 + i)
+    def test_failed_message_stays_pending_for_the_next_run(self):
+        for i in range(12):
+            _insert(self.conn, f"j{i}", 150 + i, pad=" " + "x" * 450)   # too long for one message
         self.conn.commit()
-        mock_send, _, _ = self._notify(send={"side_effect": [True, False]})   # 8 per message
+        mock_send, _, _ = self._notify(send={"side_effect": [True, False]})
         self.assertEqual(mock_send.call_count, 2)
-        self.assertEqual(self._notified(), {f"j{i}" for i in range(2, 10)})
-        mock_send, _, _ = self._notify()
-        self.assertIn("Role j0", mock_send.call_args[0][0])
-        self.assertEqual(len(self._notified()), 10)
+        first = mock_send.call_args_list[0][0][0]
+        sent = {f"j{i}" for i in range(12) if f"Role j{i} " in first}
+        self.assertTrue(sent and len(sent) < 12)
+        self.assertIn("Role j11 ", first)   # best score leads
+        self.assertEqual(self._notified(), sent)
+        mock_send, _, _ = self._notify()    # the rest goes out on the next run
+        self.assertEqual(mock_send.call_count, 1)
+        self.assertEqual(len(self._notified()), 12)
 
     def test_dry_run_sends_and_marks_nothing(self):
         _insert(self.conn, "eligible", 150)
