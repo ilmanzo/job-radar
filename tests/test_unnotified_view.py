@@ -51,7 +51,7 @@ class TestTelegramBacklog(unittest.TestCase):
     def _top(self, **kw):
         defaults = dict(min_score=0, home_only=False, by_salary=False, by_profile=False,
                         unnotified=True, has_salary=False, min_salary=0, min_match=0,
-                        company=None, limit=25)
+                        company=None, limit=25, by_newest=False, since=None)
         return self._run(cmd_top, **{**defaults, **kw})
 
     def test_backlog_is_what_the_sink_would_send(self):
@@ -66,7 +66,7 @@ class TestTelegramBacklog(unittest.TestCase):
         self.assertNotIn("Role inactive", text)
 
     def test_review_unnotified_uses_the_same_set(self):
-        text = self._run(cmd_review, min_score=0, unnotified=True, limit=10)
+        text = self._run(cmd_review, min_score=0, unnotified=True, by_newest=False, since=None, limit=10)
         self.assertIn("Telegram backlog: 2 job(s) would be sent", text)
         self.assertIn("Role eligible", text)
         self.assertNotIn("Role low", text)

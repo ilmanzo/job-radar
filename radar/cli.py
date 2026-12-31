@@ -191,6 +191,8 @@ def cmd_top(args):
             home_only=args.home_only,
             by_salary=args.by_salary,
             by_profile=args.by_profile,
+            by_newest=args.by_newest,
+            since=args.since,
             has_salary=args.has_salary,
             min_salary=args.min_salary,
             min_match=args.min_match,
@@ -201,14 +203,15 @@ def cmd_top(args):
             print("No matching jobs found.")
             return
 
-    print(f"\n{'SCORE':<5} | {'MATCH':<5} | {'COMPANY':<14} | {'TITLE':<38} | {'LOCATION':<24} | {'SALARY'}")
-    print("-" * 115)
+    print(f"\n{'SCORE':<5} | {'MATCH':<5} | {'COMPANY':<14} | {'TITLE':<34} | {'LOCATION':<22} | {'ADDED':<10} | {'SALARY'}")
+    print("-" * 125)
     for j in jobs:
         sal = j["salary_display"] or "-"
         comp = j["company_id"].capitalize()[:14]
-        title = j["title"][:38]
-        loc = j["location"][:24]
-        print(f"{j['score']:<5} | {j['profile_match_pct']:<5}% | {comp:<14} | {title:<38} | {loc:<24} | {sal}")
+        title = j["title"][:34]
+        loc = j["location"][:22]
+        added = (j.get("created_at") or j.get("first_seen") or "")[:10]
+        print(f"{j['score']:<5} | {j['profile_match_pct']:<5}% | {comp:<14} | {title:<34} | {loc:<22} | {added:<10} | {sal}")
 
 
 def cmd_review(args):
@@ -224,6 +227,8 @@ def cmd_review(args):
         jobs = get_active_jobs(
             conn,
             min_score=args.min_score,
+            by_newest=args.by_newest,
+            since=args.since,
             limit=args.limit,
         )
 
@@ -237,6 +242,10 @@ def cmd_review(args):
         print("=" * 80)
         print(f"[{j['score']} pts | {j['profile_match_pct']}% match] {comp}: {j['title']}")
         print(f"Location: {j['location']} | Status: {j['status'].upper()}")
+        added = (j.get("created_at") or j.get("first_seen") or "")[:10] or "-"
+        seen = (j.get("first_seen") or "")[:10] or "-"
+        notified = (j.get("notified_at") or "")[:10] or "never"
+        print(f"Added:    {added} | First seen: {seen} | Notified: {notified}")
         print(f"Salary:   {sal} (EUR: €{j['salary_norm_max']:,})")
         print(f"URL:      {j['url']}")
         print(f"Signals:  {j['tags']}")
@@ -378,6 +387,8 @@ def _main():
     p_top.add_argument("--by-salary", action="store_true", help="Sort highest paying jobs first")
     p_top.add_argument("--by-profile", action="store_true", help="Sort highest profile match first")
     p_top.add_argument("--unnotified", dest="unnotified", action="store_true", help="Jobs that the next Telegram run would send (drops already notified)")
+    p_top.add_argument("--by-newest", action="store_true", help="Sort by first discovered (created_at) instead of score")
+    p_top.add_argument("--since", metavar="YYYY-MM-DD", help="Only jobs first discovered on or after this date")
     p_top.add_argument("--has-salary", action="store_true", help="Only show jobs with salary disclosed")
     p_top.add_argument("--min-salary", type=int, default=0, help="Minimum salary in EUR")
     p_top.add_argument("--min-match", type=int, default=0, help="Minimum profile match percentage (0-100)")
@@ -390,6 +401,8 @@ def _main():
     p_rev.add_argument("--min-score", type=int, default=100, help="Minimum score (default: 100)")
     p_rev.add_argument("--limit", type=int, default=10, help="Limit number of roles (default: 10)")
     p_rev.add_argument("--unnotified", dest="unnotified", action="store_true", help="Jobs that the next Telegram run would send (drops already notified)")
+    p_rev.add_argument("--by-newest", action="store_true", help="Sort by first discovered (created_at) instead of score")
+    p_rev.add_argument("--since", metavar="YYYY-MM-DD", help="Only jobs first discovered on or after this date")
 
     # status
     p_stat = sub.add_parser("status", help="Update job application status")

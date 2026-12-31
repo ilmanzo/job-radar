@@ -201,9 +201,17 @@ relevance) and leaves out jobs already notified; `stats` counts it.
 python3 radar.py top --unnotified
 ```
 
-Interactive review with tailored CV pitch bullets (also accepts `--unnotified`):
+View the newest additions (by the date the radar first stored them, not the posting date):
+```bash
+python3 radar.py top --by-newest
+python3 radar.py top --unnotified --by-newest
+python3 radar.py top --since 2026-11-01 --by-newest
+```
+
+Interactive review with tailored CV pitch bullets (accepts `--unnotified`, `--by-newest` and `--since` like `top`):
 ```bash
 python3 radar.py review --limit=10
+python3 radar.py review --unnotified --by-newest --limit=5
 ```
 
 Inspect company intelligence dossier:
