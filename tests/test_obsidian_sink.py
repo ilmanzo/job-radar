@@ -1,11 +1,14 @@
 """Obsidian sink: note name collisions and frontmatter quoting."""
 
 import os
+import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import yaml
 
+from radar.db import get_db, upsert_job
 from radar.models import Job, ProfileMatch, SalaryInfo
 from radar.sinks.obsidian_sink import ObsidianSink
 
@@ -88,6 +91,70 @@ class TestObsidianSink(unittest.TestCase):
             self.assertEqual(meta["status"], "closed")
             self.assertEqual(meta["active"], False)
             self.assertIn("archived_date", meta)
+
+
+class TestObsidianDiscoveryDates(unittest.TestCase):
+    def _export(self, jobs, conn=None):
+        vault = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, vault, ignore_errors=True)
+        ctx = {"vault_path": vault}
+        if conn is not None:
+            ctx["db_conn"] = conn
+        ObsidianSink().export(jobs, ctx)
+        return vault
+
+    def test_note_has_created_at_and_first_seen(self):
+        conn = get_db(":memory:")
+        job = make_job("a1", "Platform Engineer", "Berlin")
+        job.first_seen = "2026-01-02 03:04:05"
+        upsert_job(conn, job)
+        vault = self._export([job], conn)
+        offers = os.path.join(vault, "jobs", "offers")
+        meta = frontmatter(os.path.join(offers, os.listdir(offers)[0]))
+        self.assertEqual(meta["first_seen"], "2026-01-02 03:04:05")
+        self.assertGreater(meta["created_at"], "2026-01-02 03:04:05")
+
+    def test_dashboard_lists_newest_additions_by_created_at(self):
+        conn = get_db(":memory:")
+        old, new = make_job("a1", "Old Role", "Berlin"), make_job("b2", "New Role", "Berlin")
+        for job in (old, new):
+            upsert_job(conn, job)
+        conn.execute("UPDATE jobs SET created_at = '2026-11-01 10:00:00' WHERE id = 'a1'")
+        conn.execute("UPDATE jobs SET created_at = '2026-11-09 10:00:00' WHERE id = 'b2'")
+        vault = self._export([old, new], conn)
+        with open(os.path.join(vault, "jobs", "Job Radar Dashboard.md"), encoding="utf-8") as f:
+            text = f.read()
+        section = text[text.index("Newest Additions (Static Table)"):]
+        self.assertLess(section.index("New Role"), section.index("Old Role"))
+        self.assertIn("2026-11-09", section)
+
+    def test_newest_table_links_to_sanitized_company_note_name(self):
+        job = make_job("a1", "SRE", "Berlin")
+        intel = {"acme": {"name": "Acme/Labs: A|B"}}
+        with patch("radar.sinks.obsidian_sink.load_all_intel", return_value=intel):
+            vault = self._export([job])
+        with open(os.path.join(vault, "jobs", "Job Radar Dashboard.md"), encoding="utf-8") as f:
+            text = f.read()
+        section = text[text.index("Newest Additions (Static Table)"):]
+        row = next(line for line in section.splitlines() if "SRE" in line)
+        self.assertNotIn("Acme/Labs", row)
+        self.assertNotIn("A|B", row)
+        self.assertEqual(row.count("|"), 7)
+
+    def test_null_created_at_is_not_written_as_none(self):
+        conn = get_db(":memory:")
+        job = make_job("a1", "SRE", "Berlin")
+        job.first_seen = "2026-01-02 03:04:05"
+        upsert_job(conn, job)
+        conn.execute("UPDATE jobs SET created_at = NULL WHERE id = 'a1'")
+        vault = self._export([job], conn)
+        offers = os.path.join(vault, "jobs", "offers")
+        meta = frontmatter(os.path.join(offers, os.listdir(offers)[0]))
+        self.assertEqual(meta["created_at"], "")
+        with open(os.path.join(vault, "jobs", "Job Radar Dashboard.md"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertNotIn("None", text)
+        self.assertIn("2026-01-02", text[text.index("Newest Additions (Static Table)"):])
 
 
 if __name__ == "__main__":

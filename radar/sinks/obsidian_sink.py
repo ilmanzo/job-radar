@@ -200,7 +200,8 @@ tags:
             f.write(content.strip() + "\n")
 
 
-def write_dashboard(path: str, jobs: List[Job], intel_data: dict, note_names: Dict[str, str]):
+def write_dashboard(path: str, jobs: List[Job], intel_data: dict, note_names: Dict[str, str], created_at: Optional[Dict[str, str]] = None):
+    created_at = created_at or {}
     cand_info = get_candidate_info()
     cand_name = cand_info.get("name", "Candidate")
     loc_cfg = get_location_config()
@@ -235,10 +236,22 @@ tags:
 ## 📊 Dataview Pipeline (If Dataview Installed)
 
 ```dataview
-TABLE score AS "Score", profile_match_pct AS "Match %", salary AS "Salary", company_note AS "Company", location AS "Location", status AS "Status", url AS "Link"
+TABLE score AS "Score", profile_match_pct AS "Match %", salary AS "Salary", company_note AS "Company", location AS "Location", first_seen AS "First seen", status AS "Status", url AS "Link"
 FROM "jobs/offers"
 WHERE status != "archived"
 SORT score DESC, profile_match_pct DESC
+```
+
+---
+
+## 🆕 Newest Additions (Dataview, if installed)
+
+```dataview
+TABLE created_at AS "Added", first_seen AS "First seen", score AS "Score", company_note AS "Company", location AS "Location", status AS "Status"
+FROM "jobs/offers"
+WHERE status != "archived"
+SORT created_at DESC, score DESC
+LIMIT 20
 ```
 
 ---
@@ -254,6 +267,22 @@ SORT score DESC, profile_match_pct DESC
         base_name = note_names[j.id]
         sal_disp = j.salary.display if j.salary.display else "—"
         content += f"| **{j.score}** | {j.profile.match_pct}% | {sal_disp} | [[{comp_display}]] | [{j.title}]({j.url}) | `{j.location[:25]}` | [[{base_name}]] |\n"
+
+    content += """
+---
+
+## 🆕 Newest Additions (Static Table)
+
+| Added | First seen | Score | Company | Role | Note Link |
+|:------|:-----------|:-----:|:-------:|:-----|:---------:|
+"""
+    newest = sorted(jobs, key=lambda x: (created_at.get(x.id) or x.first_seen or "", x.score), reverse=True)
+    for j in newest[:20]:
+        comp_display = company_note_name(j.company_id, intel_data.get(j.company_id, {}))
+        base_name = note_names[j.id]
+        added = (created_at.get(j.id) or j.first_seen or "")[:10] or "—"
+        seen = (j.first_seen or "")[:10] or "—"
+        content += f"| {added} | {seen} | **{j.score}** | [[{comp_display}]] | [{j.title}]({j.url}) | [[{base_name}]] |\n"
 
     with open(path, "w", encoding="utf-8") as f:
         f.write(content.strip() + "\n")
@@ -282,6 +311,13 @@ class ObsidianSink(BaseSink):
         os.makedirs(companies_dir, exist_ok=True)
 
         intel_data = load_all_intel()
+        created_at = {}
+        db_conn = context.get("db_conn")
+        if db_conn:
+            for j in jobs:
+                row = db_conn.execute("SELECT created_at FROM jobs WHERE id = ?", (j.id,)).fetchone()
+                if row and row["created_at"]:
+                    created_at[j.id] = row["created_at"]
         note_names = assign_note_names(offers_dir, jobs, intel_data)
         export_company_dossiers(vault_path, intel_data, jobs, note_names)
 
@@ -353,6 +389,8 @@ status: {yq(status)}
 active: true
 url: {yq(j.url)}
 date_updated: "{datetime.date.today().isoformat()}"
+created_at: {yq(created_at.get(j.id) or '')}
+first_seen: {yq(j.first_seen or '')}
 tags:
   - job-radar
   - company/{cid}
@@ -421,5 +459,5 @@ tags:
                         pass
 
         dashboard_path = os.path.join(jobs_root, "Job Radar Dashboard.md")
-        write_dashboard(dashboard_path, jobs, intel_data, note_names)
+        write_dashboard(dashboard_path, jobs, intel_data, note_names, created_at)
         print(f"[+] Obsidian export: {exported_count} new, {updated_count} updated, {archived_count} archived.")
