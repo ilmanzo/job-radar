@@ -76,6 +76,11 @@ scoring_weights:
 #   - name: product_owner
 #     pattern: '\bproduct\s+owner\b'
 #     weight: 25
+#   - name: open_source_counsel
+#     pattern: '\bopen\s+source\s+counsel\b'
+#     weight: 25
+#     override_title_exclude: true       # bypass the built-in counsel/legal exclusion
+#     require_content: '\bopen\s+source\b'  # ...but only when the description matches too
 #   - name: engineering_manager
 #     pattern: '\bengineering\s+manager\b'
 #     weight: -10
