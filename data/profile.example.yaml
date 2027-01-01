@@ -18,6 +18,22 @@ candidate:
   contract_preference: "Employee contract (direct entity or EOR)"
   website: "https://example.com"
 
+# Optional work arrangement preference (remote / hybrid / on-site). Detected from the job
+# location, title and description and tagged mode:remote|hybrid|onsite|unknown.
+# Without this section work mode does not affect the score. Example promoting remote work:
+# work_mode:
+#   remote_bonus: 30       # fully remote / home based / work from anywhere
+#   hybrid_bonus: 15       # partly remote, hybrid model, flexible location
+#   onsite_penalty: -30    # explicitly on-site / in-office / "not remote"
+#   unknown_penalty: -10   # description says nothing about the arrangement
+#   drop_onsite: false     # true removes explicitly on-site postings altogether
+#   remote_patterns:       # extra regexes counted as remote
+#     - "\\bdistributed\\s+team\\b"
+#   ignore_patterns:       # boilerplate that should not count ("remote work where possible")
+#     - "remote\\s+work\\s+where\\s+possible"
+# Invalid values warn once and use the defaults (bonuses/penalties 0, drop_onsite false,
+# non_remote_unknown_location keep); bad patterns and locations are skipped.
+
 # Salary tiers (EUR equivalent). Omit a tier to disable it.
 compensation:
   currency: "EUR"

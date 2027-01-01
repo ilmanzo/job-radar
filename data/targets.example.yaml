@@ -20,6 +20,9 @@
 #     but restricted to it) instead of dropping or flagging them; tagged loc:foreign_onsite
 #     and, unlike loc:foreign_restriction, eligible for alerts. They get no home-entity/EOR bonus.
 #   foreign_onsite_penalty: score delta for those roles, a negative integer (default -40)
+#   non_remote_locations: cities or regions; non-remote postings elsewhere are dropped for
+#     this target only. non_remote_unknown_location: keep (default) | drop postings whose
+#     location names no city
 #   rss: url (feed URL), optional location, description_namespaces
 #   personio: board (subdomain, full host or URL), optional language, skip_sections
 
