@@ -156,7 +156,7 @@ Feed-based ATS types and the target fields they need:
 | `rss` | `url` (any RSS 2.0 job feed), optional `location` fallback and `description_namespaces` (exact namespace URIs) |
 | `successfactors` | `url` (career site root that serves `/search/`), optional `search_text` |
 | `eightfold` | `url` (career site host), `board` (tenant domain), `search_text` (location), optional `careers_url` |
-| `oracle_orc` | `url` (REST host), `board` (site number, e.g. `CX_1`), `site_url` (candidate site), optional `search_text` |
+| `oracle_orc` | `url` (REST host), `board` (site number, e.g. `CX_1`), `site_url` (candidate site), optional `search_text`, `keyword`, `sort_by`, `page_size` (default 25, max 100), `max_jobs` (default 1000); both positive integers. Only the primary location is used as the job location, others are listed in the description |
 | `jibe` | `url` (career site host), optional `search_text` (location) |
 | `personio` | `board` (subdomain, full host or URL), optional `language`, `skip_sections` (string/list, case-insensitive prefix match) |
 | `talentadore` | `board` (feed key from the career page widget) |
