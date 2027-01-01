@@ -18,6 +18,16 @@ candidate:
   contract_preference: "Employee contract (direct entity or EOR)"
   website: "https://example.com"
 
+# Optional B2B / contractor policy. By default postings that only offer B2B, freelance or
+# independent-contractor engagements are dropped.
+# contract:
+#   b2b: accept          # drop (default) | accept
+#   b2b_bonus: 10        # score bonus for accepted B2B postings (tagged contract:b2b)
+#   b2b_patterns:        # extra regexes marking a posting as B2B
+#     - "\\bcontract[\\s-]to[\\s-]hire\\b"
+# Invalid values warn once and fall back to the defaults (drop, bonus 0); invalid, blank or
+# match-everything patterns are skipped.
+
 # Salary tiers (EUR equivalent). Omit a tier to disable it.
 compensation:
   currency: "EUR"

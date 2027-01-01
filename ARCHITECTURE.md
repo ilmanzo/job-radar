@@ -33,7 +33,7 @@ Job Radar is an automated career intelligence and scoring engine. Scoring is dri
 │                         (countries.yaml + profile + target overrides)    │
 │                         target allow_foreign_onsite keeps foreign        │
 │                         on-site roles at foreign_onsite_penalty (-40)    │
-│  3. ContractStage       drop B2B · tier bonus · home entity +35 / EOR +25│
+│  3. ContractStage       B2B drop/accept policy · tier bonus · entity/EOR │
 │  4. RoleSeniorityStage  profile target_roles, seniority, tech stack      │
 │  5. SalaryStage         EUR normalization · profile tiers +35/+25/+15/-10│
 │  6. ProfileMatchStage   profile skill_matrix → match % + pitch bullets   │
