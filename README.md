@@ -70,7 +70,7 @@ I live in <COUNTRY> and can also work in <OTHER COUNTRIES>. I want <ROLE TYPES>,
        tier: big_tech | enterprise_infra | scaleup
        category: "short domain label"
        ats: greenhouse | lever | ashby | workday | smartrecruiters | recruitee | workable | deel |
-            teamtailor | rss | successfactors | eightfold | oracle_orc | jibe | personio | talentadore
+            bamboohr | teamtailor | rss | successfactors | eightfold | oracle_orc | jibe | personio | talentadore
        board: <ATS board id, e.g. the slug in boards.greenhouse.io/<board> or jobs.lever.co/<board>>
        # workday only: site: <site>, sub_domain: wd1..wd12, search_text: <optional filter>
        entity_in_home_country: true|false   # legal entity in MY country
