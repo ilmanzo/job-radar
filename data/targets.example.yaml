@@ -12,6 +12,9 @@
 #   eor_supported: company hires via Employer of Record (+score)
 #   allowed_countries: optional extra countries accepted for this company only
 #   amazon only: queries (search terms, worldwide) and country_queries (terms, home country only)
+#   workday: site, sub_domain, optional search_text, max_jobs (postings per query, default and
+#     maximum 2000), fetch_details (default false: fetch each posting's text and date),
+#     max_details (default 40), detail_delay (seconds, default 0.2)
 #   allow_foreign_onsite: keep roles tied to another country (hybrid/on-site, or remote
 #     but restricted to it) instead of dropping or flagging them; tagged loc:foreign_onsite
 #     and, unlike loc:foreign_restriction, eligible for alerts. They get no home-entity/EOR bonus.
