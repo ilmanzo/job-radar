@@ -37,7 +37,12 @@ deep_domain_expertise:
     description: "Services and tooling in Go and Python."
     keywords: ["go", "golang", "python"]
 
-# Keyword weights for job titles and descriptions
+# Keyword weights for job titles and descriptions.
+# Key syntax: whole-word by default; a trailing '*' matches prefixes
+# ("release*"), and a leading '*' matches inside a compound word
+# ("*päällik*" matches "Tuotepäällikkö").
+# Optional caps: title_cap 30, body_cap 20, penalty_cap 40 (negative weights).
+# Keep keys specific: a plain English word such as "go" matches every posting that uses it.
 scoring_weights:
   title_keywords:
     platform: 25
@@ -52,7 +57,6 @@ scoring_weights:
     terraform: 15
     linux: 15
     ebpf: 15
-    go: 15
     golang: 15
     python: 15
     aws: 10
