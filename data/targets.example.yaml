@@ -5,9 +5,10 @@
 # Fields:
 #   tier: big_tech | enterprise_infra | scaleup
 #   ats: greenhouse | lever | ashby | workday | smartrecruiters | recruitee | workable | deel
-#        | scraper (board = scraper_id) | amazon | dynatrace | proxmox | sidero
+#        | bamboohr | scraper (board = scraper_id) | amazon | dynatrace | proxmox | sidero
 #        | rss | personio
 #   board: ATS board identifier (workday also needs site, sub_domain, optional search_text)
+#   bamboohr: board (subdomain or full host), optional max_details (default 60)
 #   entity_in_home_country: company has a legal entity in YOUR country (+score)
 #   eor_supported: company hires via Employer of Record (+score)
 #   allowed_countries: optional extra countries accepted for this company only
@@ -94,6 +95,16 @@ companies:
     entity_in_home_country: false
     eor_supported: true
     notes: "Kernel live patching, 100% remote."
+
+  - id: moodle
+    name: "Moodle"
+    tier: scaleup
+    category: "Education Technology"
+    ats: bamboohr
+    board: moodle
+    entity_in_home_country: false
+    eor_supported: false
+    notes: "Open-source learning platform; public BambooHR board."
 
   - id: deel
     name: "Deel"
