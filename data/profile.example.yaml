@@ -58,6 +58,31 @@ scoring_weights:
     aws: 10
     observability: 15
 
+# Target roles and seniority scoring. Uncomment to replace the built-in systems/SRE roles.
+# The highest-weight matching role wins, but a matching negative weight always takes
+# precedence and demotes the title (tag role_demoted:<name>, no seniority bonus).
+# Without this key the built-in roles apply; `target_roles: []` disables role scoring.
+# Defaults per entry: weight 20, lead_bonus 20, senior_bonus 10. A weight that is not a whole
+# number skips that entry with a warning.
+# target_roles:
+#   - name: systems_platform
+#     pattern: '\b(systems|platform|devops|site\s+reliability|sre)\b'
+#     weight: 30
+#     lead_bonus: 20
+#     senior_bonus: 10
+#     tags:
+#       - pattern: '\b(devops|platform|sre)\b'
+#         tag: "domain:devops_platform_sre"
+#   - name: product_owner
+#     pattern: '\bproduct\s+owner\b'
+#     weight: 25
+#   - name: engineering_manager
+#     pattern: '\bengineering\s+manager\b'
+#     weight: -10
+# seniority:
+#   lead_pattern: '\b(staff|principal|lead|head\s+of|director|architect)\b'
+#   senior_pattern: '\b(senior|sr\.?)\b'
+
 # Skill matrix: regex -> skill name, weight, tailored pitch bullet.
 # match % = sum(weights of matched skills) / 80, capped at 100.
 skill_matrix:
