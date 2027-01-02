@@ -1,9 +1,11 @@
 """Contract type & company tier scoring stage."""
 
+import math
 import re
-from typing import Pattern
+import sys
+from typing import Any, Dict, List, Optional, Pattern
 
-from radar.config import get_location_config
+from radar.config import get_location_config, load_profile
 from radar.models import Job, PipelineContext, RawJob
 from radar.pipeline.base import PipelineStage, StageResult
 
@@ -29,6 +31,87 @@ B2B_TITLE_RE = re.compile(
 )
 NEGATION_RE = re.compile(r"\b(?:not|no|non|never|without)\b[^.;:!?]{0,25}$", re.IGNORECASE)
 
+_WARNED = set()
+
+
+def _warn_once(what: str, value: str, problem: str) -> None:
+    if (what, value) not in _WARNED:
+        _WARNED.add((what, value))
+        print(f"[-] Warning: ignoring profile entry '{what}' {value}: {problem}", file=sys.stderr)
+
+
+def _whole_number(value: Any) -> Optional[int]:
+    """An integer, or None for booleans, fractions, NaN/inf and non-numeric text."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value) if math.isfinite(value) and value.is_integer() else None
+    if isinstance(value, str) and re.fullmatch(r"\s*[+-]?\d+\s*", value):
+        return int(value)
+    return None
+
+
+def get_contract_policy(prof: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Read the profile ``contract`` section.
+
+    ``b2b``: ``drop`` (default) removes B2B/freelance/contractor postings;
+    ``accept`` keeps them, adds ``b2b_bonus`` (default 0) and tags them
+    ``contract:b2b``. ``b2b_patterns`` lists extra regexes that mark a
+    posting as B2B (e.g. local terms for sole traders or business ids).
+    Invalid values warn once and fall back to the default (drop, 0, skipped).
+    """
+    if prof is None:
+        prof = load_profile()
+    if not isinstance(prof, dict):
+        prof = {}
+    section = prof.get("contract")
+    if section is None:
+        section = {}
+    elif not isinstance(section, dict):
+        _warn_once("contract", repr(section)[:60], "must be a mapping; using defaults")
+        section = {}
+
+    raw_mode = section.get("b2b")
+    if raw_mode is None:
+        mode = "drop"
+    else:
+        mode = raw_mode.strip().lower() if isinstance(raw_mode, str) else None
+        if mode not in ("drop", "accept"):
+            _warn_once("contract.b2b", repr(raw_mode)[:60], "must be 'drop' or 'accept'; using drop")
+            mode = "drop"
+
+    bonus = 0
+    raw_bonus = section.get("b2b_bonus")
+    if raw_bonus is not None:
+        parsed = _whole_number(raw_bonus)
+        if parsed is None:
+            _warn_once("contract.b2b_bonus", repr(raw_bonus)[:60], "must be a whole number; using 0")
+        else:
+            bonus = parsed
+
+    patterns: List[Pattern] = []
+    raw_patterns = section.get("b2b_patterns")
+    if raw_patterns is not None and not isinstance(raw_patterns, list):
+        _warn_once("contract.b2b_patterns", repr(raw_patterns)[:60], "must be a list; ignored")
+        raw_patterns = []
+    for raw in raw_patterns or []:
+        if not isinstance(raw, str):
+            _warn_once("contract.b2b_patterns", repr(raw)[:60], "entries must be regex strings; skipped")
+            continue
+        try:
+            compiled = re.compile(raw, re.IGNORECASE)
+        except re.error as e:
+            _warn_once("contract.b2b_patterns", repr(raw)[:60], f"invalid regex: {e}")
+            continue
+        if not raw.strip() or compiled.search(""):
+            # Would match every posting and drop (or tag) the whole board.
+            _warn_once("contract.b2b_patterns", repr(raw)[:60], "blank or matches empty text; skipped")
+            continue
+        patterns.append(compiled)
+    return {"accept_b2b": mode == "accept", "b2b_bonus": bonus, "b2b_patterns": patterns}
+
 
 def _affirmative_match(pattern: Pattern, text: str) -> bool:
     """True if ``pattern`` matches somewhere not negated ("not a contract or freelance position")."""
@@ -38,15 +121,17 @@ def _affirmative_match(pattern: Pattern, text: str) -> bool:
     return False
 
 
-def is_b2b_posting(title: str, content: str) -> bool:
-    """Whether a posting offers a B2B / freelance / contractor engagement."""
+def is_b2b_posting(title: str, content: str, policy: Optional[Dict[str, Any]] = None) -> bool:
+    if policy is None:
+        policy = get_contract_policy()
     if B2B_TITLE_RE.search(title or ""):
         return True
-    return _affirmative_match(B2B_RE, f"{title or ''} {content or ''}")
+    text = f"{title or ''} {content or ''}"
+    return any(_affirmative_match(p, text) for p in [B2B_RE] + policy["b2b_patterns"])
 
 
 class ContractStage(PipelineStage):
-    """Filters B2B roles and computes company tier + legal entity bonuses."""
+    """Filters (or, per profile, accepts) B2B roles and computes tier + legal entity bonuses."""
 
     @property
     def name(self) -> str:
@@ -55,12 +140,16 @@ class ContractStage(PipelineStage):
     def process(self, raw_job: RawJob, job: Job, context: PipelineContext) -> StageResult:
         company = context.target
 
-        # Hard contract check (no B2B)
-        if is_b2b_posting(raw_job.title, raw_job.content or ""):
-            return StageResult(should_continue=False)
-
         score_delta = 0
         tags = []
+
+        # Contract check: B2B / freelance postings are dropped unless the profile accepts them
+        policy = get_contract_policy()
+        if is_b2b_posting(raw_job.title, raw_job.content or "", policy):
+            if not policy["accept_b2b"]:
+                return StageResult(should_continue=False)
+            score_delta += policy["b2b_bonus"]
+            tags.append("contract:b2b")
 
         # Company tier
         tier = company.tier
