@@ -85,7 +85,9 @@ I live in <COUNTRY> and can also work in <OTHER COUNTRIES>. I want <ROLE TYPES>,
    data/profile.local.yaml, following the format of data/profile.example.yaml (pasted below).
    skill_matrix entries: regex pattern (lowercase, \\b word boundaries), skill name, weight
    (10-30, higher = rarer/more valuable skill of mine), and a one-sentence pitch citing a
-   concrete achievement from my CV.
+   concrete achievement from my CV. In `scoring_weights`, a trailing `*` matches word
+   prefixes and a leading `*` matches inside a compound word (`*päällik*` matches
+   `Tuotepäällikkö`), which is useful for Finnish titles.
 
 <paste data/profile.example.yaml here>
 ```
