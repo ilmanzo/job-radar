@@ -26,7 +26,8 @@ Job Radar is an automated career intelligence and scoring engine. Scoring is dri
                                 ▼
 ┌──────────────────────────────────────────────────────────────────────────┐
 │ PipelineEngine (radar/pipeline/engine.py), stages in order:              │
-│  1. TitleFilterStage    drop non-engineering / excluded roles            │
+│  1. TitleFilterStage    drop non-engineering / excluded roles; positive  │
+│                         target_roles may rescue or content-gate titles   │
 │  2. LocationStage       home country +25 · allowed country +15 ·         │
 │                         EMEA/global remote +10 · foreign single-country  │
 │                         lock -40 · non-EU / wrong-city drop              │

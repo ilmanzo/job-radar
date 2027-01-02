@@ -11,6 +11,19 @@ Which job titles count as a good role fit comes from the candidate profile::
         tags:                           # optional extra tags for sub-domains
           - pattern: '\\bsecurity\\b'
             tag: "domain:security"
+      - name: license_compliance
+        pattern: '\\bopen\\s+source\\s+counsel\\b'
+        weight: 30
+        override_title_exclude: true    # optional, keep titles the built-in
+                                        # exclusion list would drop (legal, counsel,
+                                        # commercial, partner, ...)
+      - name: generic_sales
+        pattern: '\\bsales\\s+manager\\b'
+        weight: 6
+        override_title_exclude: true
+        require_content: 'education|school|public\\s+sector'  # optional: the title
+                                        # only counts when the posting text also
+                                        # matches (keeps domain-relevant sales roles)
       - name: people_manager            # negative weights demote unwanted roles
         pattern: '\\bengineering\\s+manager\\b'
         weight: -15
@@ -62,15 +75,22 @@ DEFAULT_TARGET_ROLES: List[Dict] = [
 
 
 class TargetRole:
-    __slots__ = ("name", "regex", "weight", "lead_bonus", "senior_bonus", "tags")
+    __slots__ = ("name", "regex", "weight", "lead_bonus", "senior_bonus", "tags",
+                 "override_title_exclude", "require_content")
 
-    def __init__(self, name, regex, weight, lead_bonus, senior_bonus, tags):
+    def __init__(self, name, regex, weight, lead_bonus, senior_bonus, tags,
+                 override_title_exclude=False, require_content=None):
         self.name = name
         self.regex = regex
         self.weight = weight
         self.lead_bonus = lead_bonus
         self.senior_bonus = senior_bonus
         self.tags = tags
+        self.override_title_exclude = override_title_exclude
+        self.require_content = require_content
+
+    def matches_content(self, content: str) -> bool:
+        return self.require_content is None or bool(self.require_content.search(content or ""))
 
 
 _WARNED_PATTERNS = set()
@@ -145,6 +165,20 @@ def _parse_roles(items) -> List[TargetRole]:
                 _warn_once(f"{name}.tags", repr(sub)[:60], "needs a pattern and a tag string; skipped")
             elif _is_valid_regex(sub["pattern"], sub["tag"]):
                 extra.append((re.compile(sub["pattern"], re.IGNORECASE), sub["tag"]))
+        require_content = None
+        raw_require = item.get("require_content")
+        if raw_require is not None:
+            # Fail closed: a broken gate must not leave the role matching every posting.
+            if not isinstance(raw_require, str) or not raw_require.strip():
+                _warn_once(f"{name}.require_content", repr(raw_require)[:60], "must be a non-empty regex string; role skipped")
+                continue
+            if not _is_valid_regex(raw_require, f"{name}.require_content"):
+                continue
+            require_content = re.compile(raw_require, re.IGNORECASE)
+        override = item.get("override_title_exclude", False)
+        if not isinstance(override, bool):
+            _warn_once(f"{name}.override_title_exclude", repr(override), "must be true or false; treated as false")
+            override = False
         roles.append(TargetRole(
             name=name,
             regex=re.compile(pattern, re.IGNORECASE),
@@ -152,6 +186,8 @@ def _parse_roles(items) -> List[TargetRole]:
             lead_bonus=20 if lead_bonus is None else lead_bonus,
             senior_bonus=10 if senior_bonus is None else senior_bonus,
             tags=extra,
+            override_title_exclude=override,
+            require_content=require_content,
         ))
     return roles
 
@@ -192,19 +228,39 @@ def get_seniority_patterns(prof: Optional[dict] = None) -> Tuple[re.Pattern, re.
     return re.compile(lead, re.IGNORECASE), re.compile(senior, re.IGNORECASE)
 
 
-def match_target_role(title: str, prof: Optional[dict] = None) -> Optional[TargetRole]:
+def match_target_role(title: str, prof: Optional[dict] = None, content: Optional[str] = None) -> Optional[TargetRole]:
     """Matching target role for a title, or None.
 
     A matching negative-weight role wins (the most negative one); otherwise the
-    highest-weight role does.
+    highest-weight role does. When ``content`` is given, roles whose
+    ``require_content`` does not match are ignored so a gated high-weight role
+    cannot mask a lower one.
     """
-    matched = [r for r in get_target_roles(prof) if r.regex.search(title or "")]
+    matched = [
+        r for r in get_target_roles(prof)
+        if r.regex.search(title or "") and (content is None or r.matches_content(content))
+    ]
     if not matched:
         return None
     demoting = [r for r in matched if r.weight < 0]
     if demoting:
         return min(demoting, key=lambda r: r.weight)
     return max(matched, key=lambda r: r.weight)
+
+
+def overrides_title_exclusion(title: str, prof: Optional[dict] = None, content: Optional[str] = None) -> bool:
+    """True if a positive-weight target role opted in to bypass the built-in title exclusions.
+
+    When the role has ``require_content``, the posting text must match it too.
+    A matching negative-weight role takes precedence and blocks the bypass.
+    """
+    matched = [
+        r for r in get_target_roles(prof)
+        if r.regex.search(title or "") and (content is None or r.matches_content(content))
+    ]
+    if any(r.weight < 0 for r in matched):
+        return False
+    return any(r.override_title_exclude and r.weight > 0 for r in matched)
 
 
 class RoleSeniorityStage(PipelineStage):
@@ -221,7 +277,7 @@ class RoleSeniorityStage(PipelineStage):
         tags = []
 
         prof = load_profile()
-        role = match_target_role(title, prof)
+        role = match_target_role(title, prof, content)
         if role:
             score_delta += role.weight
             if role.weight > 0:

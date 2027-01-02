@@ -1,4 +1,4 @@
-"""RoleSeniorityStage must follow the profile's target_roles."""
+"""RoleSeniorityStage and TitleFilterStage must follow the profile's target_roles."""
 
 import contextlib
 import io
@@ -10,6 +10,7 @@ import yaml
 
 from radar.models import CompanyTarget, Job, PipelineContext, RawJob
 from radar.pipeline.role import RoleSeniorityStage, get_target_roles, match_target_role
+from radar.pipeline.title import TitleFilterStage
 
 PO_PROFILE = {
     "skill_matrix": [{"pattern": r"\bproduct owner\b", "name": "PO"}],
@@ -193,6 +194,159 @@ class TestRoleStageProfile(unittest.TestCase):
             res = run(RoleSeniorityStage(), "Chief Product Owner")
         self.assertIn("seniority:staff_principal_lead", res.tags)
         self.assertEqual(res.score_delta, 55)
+
+
+class TestContentFallback(unittest.TestCase):
+    PROFILE = {
+        "target_roles": [
+            {
+                "name": "lukio_principal",
+                "pattern": r"\b(?:rehtori|rektor|principal)\b",
+                "weight": 80,
+                "require_content": r"\blukio\b",
+            },
+            {
+                "name": "principal",
+                "pattern": r"\b(?:rehtori|rektor|koulunjohtaja|oppilaitosjohtaja)\b",
+                "weight": 55,
+            },
+        ],
+    }
+
+    def test_gated_role_falls_back_to_lower_role(self):
+        role = match_target_role("Ammattikoulun rehtori", self.PROFILE, "Ammattikoulu etsii rehtoria.")
+        self.assertEqual(role.name, "principal")
+
+    def test_gated_role_wins_when_content_matches(self):
+        role = match_target_role("Lukion rehtori", self.PROFILE, "Lukio etsii rehtoria.")
+        self.assertEqual(role.name, "lukio_principal")
+
+    def test_no_content_keeps_highest_weight_behavior(self):
+        role = match_target_role("Ammattikoulun rehtori", self.PROFILE)
+        self.assertEqual(role.name, "lukio_principal")
+
+    def test_title_stage_uses_content_fallback(self):
+        with use_profile(self.PROFILE):
+            result = run(TitleFilterStage(), "Ammattikoulun rehtori", "Ammattikoulu etsii rehtoria.")
+        self.assertTrue(result.should_continue)
+
+    def test_role_stage_uses_content_fallback(self):
+        with use_profile(self.PROFILE):
+            res = run(RoleSeniorityStage(), "Ammattikoulun rehtori", "Ammattikoulu etsii rehtoria.")
+        self.assertIn("role:principal", res.tags)
+
+
+class TestTitleFilterTargetRoles(unittest.TestCase):
+    def test_target_role_passes_without_tech_terms(self):
+        with use_profile(PO_PROFILE):
+            self.assertTrue(run(TitleFilterStage(), "Product Owner", "Own the backlog.").should_continue)
+
+    def test_non_target_non_technical_role_dropped(self):
+        with use_profile(PO_PROFILE):
+            self.assertFalse(run(TitleFilterStage(), "Chief of Staff", "Support the CEO.").should_continue)
+
+    def test_negative_role_not_rescued(self):
+        prof = {"target_roles": [{"name": "x", "pattern": r"\bbarista\b", "weight": -10}]}
+        with use_profile(prof):
+            self.assertFalse(run(TitleFilterStage(), "Barista", "Coffee.").should_continue)
+
+
+SALES_PROFILE = {
+    "target_roles": [
+        {
+            "name": "generic_sales",
+            "pattern": r"\b(?:key\s+account|sales)\s+manager\b|\bmyyntipäällikkö\b",
+            "weight": 6,
+            "override_title_exclude": True,
+            "require_content": r"\beducation\b|\bschools?\b|\bopetus\b|\boppilait\w*",
+        }
+    ]
+}
+
+
+class TestRequireContent(unittest.TestCase):
+    def test_gated_title_only_passes_with_matching_content(self):
+        stage = TitleFilterStage()
+        with use_profile(SALES_PROFILE):
+            self.assertFalse(run(stage, "Key Account Manager", "Sell to data centres.").should_continue)
+            self.assertTrue(run(stage, "Key Account Manager", "Sell to schools and education providers.").should_continue)
+            # titles the built-in exclusion list knows (sales/account manager)
+            self.assertFalse(run(stage, "Sales Manager", "").should_continue)
+            # Finnish title bypasses the English exclusion list, but not the gate
+            self.assertFalse(run(stage, "Myyntipäällikkö", "").should_continue)
+            self.assertTrue(run(stage, "Myyntipäällikkö", "Myyt oppimisalustoja oppilaitoksille.").should_continue)
+
+    def test_role_score_follows_require_content(self):
+        stage = RoleSeniorityStage()
+        with use_profile(SALES_PROFILE):
+            res = run(stage, "Key Account Manager", "Sell to schools.")
+            self.assertIn("role:generic_sales", res.tags)
+            self.assertEqual(res.score_delta, 6)
+            res = run(stage, "Key Account Manager", "Sell to data centres.")
+            self.assertNotIn("role:generic_sales", res.tags)
+            self.assertEqual(res.score_delta, 0)
+
+
+class TestTitleExclusionOverride(unittest.TestCase):
+    PROFILE = {
+        "target_roles": [
+            {
+                "name": "license_compliance",
+                "pattern": r"\bopen\s+source\s+(?:counsel|legal)\b|\bcommercial\s+licensing\b",
+                "weight": 35,
+                "override_title_exclude": True,
+            },
+            {"name": "product_manager", "pattern": r"\bproduct\s+manager\b", "weight": 40},
+            {"name": "legal_demoted", "pattern": r"\b(?:employment|legal)\s+counsel\b", "weight": -10,
+             "override_title_exclude": True},
+        ],
+    }
+
+    def test_opted_in_role_bypasses_hard_exclusion(self):
+        with use_profile(self.PROFILE):
+            self.assertTrue(run(TitleFilterStage(), "Senior Open Source Counsel").should_continue)
+            self.assertTrue(run(TitleFilterStage(), "Commercial Licensing Manager").should_continue)
+
+    def test_other_excluded_titles_still_dropped(self):
+        with use_profile(self.PROFILE):
+            # product_manager matches but did not opt in -> "pricing" exclusion still applies
+            self.assertFalse(run(TitleFilterStage(), "Product Manager, Pricing").should_continue)
+            # negative-weight roles never bypass the exclusion
+            self.assertFalse(run(TitleFilterStage(), "Employment Counsel").should_continue)
+            self.assertFalse(run(TitleFilterStage(), "Legal Counsel").should_continue)
+
+    def test_matching_negative_role_blocks_the_bypass(self):
+        with use_profile(self.PROFILE):
+            # also matches the demoting legal_demoted role, which takes precedence
+            self.assertFalse(run(TitleFilterStage(), "Open Source Legal Counsel").should_continue)
+
+    def test_without_profile_behaviour_unchanged(self):
+        with use_profile({}):
+            self.assertFalse(run(TitleFilterStage(), "Open Source Counsel").should_continue)
+
+
+class TestRoleConfigValidation(unittest.TestCase):
+    def _profile(self, **role):
+        return {"target_roles": [dict({"name": "sales", "pattern": r"\bsales\s+manager\b", "weight": 6,
+                                       "override_title_exclude": True}, **role)]}
+
+    def test_invalid_require_content_skips_the_role(self):
+        for bad in ("([oops", ["schools"], 5, "", "  ", 0, False, [], {}):
+            with use_profile(self._profile(require_content=bad)), contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertFalse(run(TitleFilterStage(), "Sales Manager", "Sell to schools.").should_continue, bad)
+                res = run(RoleSeniorityStage(), "Sales Manager", "Sell to schools.")
+            self.assertEqual(res.score_delta, 0, bad)
+            self.assertIn("require_content", err.getvalue(), bad)
+
+    def test_non_boolean_override_is_treated_as_false(self):
+        for bad in ("false", "yes", 1):
+            with use_profile(self._profile(override_title_exclude=bad)), contextlib.redirect_stderr(io.StringIO()):
+                self.assertFalse(run(TitleFilterStage(), "Sales Manager", "").should_continue, bad)
+
+    def test_boolean_override_still_bypasses_the_exclusion(self):
+        with use_profile(self._profile()):
+            self.assertTrue(run(TitleFilterStage(), "Sales Manager", "").should_continue)
+
 
 if __name__ == "__main__":
     unittest.main()
