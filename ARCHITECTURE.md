@@ -37,7 +37,8 @@ Job Radar is an automated career intelligence and scoring engine. Scoring is dri
 │  4. RoleSeniorityStage  profile target_roles, seniority, tech stack      │
 │  5. SalaryStage         EUR normalization · profile tiers +35/+25/+15/-10│
 │  6. ProfileMatchStage   profile skill_matrix → match % + pitch bullets   │
-│  7. FreshnessStage      <7d +20 … >75d -30                               │
+│  7. WorkModeStage       remote/hybrid/on-site preference scoring         │
+│  8. FreshnessStage      <7d +20 … >75d -30                               │
 └───────────────────────────────┬──────────────────────────────────────────┘
                                 │ Job (score >= --min-score; Telegram: >= --notify-min-score)
                                 ▼
@@ -69,7 +70,7 @@ Job Radar is an automated career intelligence and scoring engine. Scoring is dri
 ```
 job-radar/
 ├── data/
-│   ├── profile.example.yaml      # Template: candidate, salary tiers, skill_matrix, domain pillars
+│   ├── profile.example.yaml      # Template: candidate, salary, work_mode, skills, weights, domain pillars
 │   ├── targets.example.yaml      # Template: tracked companies & ATS boards
 │   ├── tech_stack.example.yaml   # Template: tracked technology regexes
 │   ├── countries.yaml            # Country aliases & cities used by LocationStage
@@ -99,7 +100,8 @@ job-radar/
 │   │   └── matcher.py            # Pillar centroids, similarity thresholds, bonus scoring
 │   ├── pipeline/                 # Stages (fixed order in engine.py)
 │   │   ├── base.py, engine.py
-│   │   └── title.py, location.py, contract.py, role.py, salary.py, profile.py, freshness.py
+│   │   └── title.py, location.py, contract.py, role.py, salary.py, profile.py,
+│   │       workmode.py, freshness.py
 │   └── sinks/                    # Sink plugins (auto-discovered)
 │       └── base.py, db_sink.py, rss_sink.py, obsidian_sink.py, telegram_sink.py, desktop_sink.py
 ├── radar.py                      # Entrypoint
